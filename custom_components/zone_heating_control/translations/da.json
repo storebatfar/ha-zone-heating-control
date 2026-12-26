@@ -1,0 +1,41 @@
+{
+  "entity": {
+    "binary_sensor": {
+      "problem": {
+        "name": "Problem"
+      }
+    },
+    "datetime": {
+      "vacation_return": {
+        "name": "Ferie slutter"
+      }
+    },
+    "number": {
+      "vacation_target": {
+        "name": "Ferietemperatur"
+      }
+    },
+    "sensor": {
+      "share": {
+        "name": "Andel"
+      }
+    },
+    "switch": {
+      "heating_season": {
+        "name": "Opvarmning"
+      },
+      "vacation": {
+        "name": "Ferie"
+      },
+      "watch_only": {
+        "name": "Kun overvågning"
+      }
+    }
+  },
+  "issues": {
+    "non_shelly": {
+      "title": "Nogle relæer er ikke Shelly Gen2+-udgange",
+      "description": "Disse relæer styres med almindelige kontaktkald: {relays}. Hvis Home Assistant stopper, bliver en åben kreds stående åben, for kun en Shelly Gen2+ slutter selv sin puls og kører vagthundescriptet. Brug Shelly Gen2+-relæer, hvor du kan."
+    }
+  }
+}

@@ -127,5 +127,8 @@ class RuntimeStore:
     def schedule_save(self, runtime: SystemRuntime) -> None:
         self._store.async_delay_save(runtime.to_dict, 1)
 
+    async def save(self, runtime: SystemRuntime) -> None:
+        await self._store.async_save(runtime.to_dict())
+
     async def remove(self) -> None:
         await self._store.async_remove()

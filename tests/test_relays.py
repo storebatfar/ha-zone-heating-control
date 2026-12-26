@@ -300,3 +300,19 @@ async def test_fake_rpc_responses_value_and_callable():
     assert await rpc.call("A") == {"x": 1}
     assert await rpc.call("B", {"k": 3}) == {"echo": 3}
     assert await rpc.call("C") == {}
+
+
+async def test_channels_of_one_shelly_share_its_config_entry_and_device(
+    hass: HomeAssistant,
+):
+    add_shelly_switch(hass, "switch.g1", "A1B2C3D4E5F6", 0)
+    add_shelly_switch(hass, "switch.g2", "A1B2C3D4E5F6", 1)
+    registry = er.async_get(hass)
+    first, second = registry.async_get("switch.g1"), registry.async_get("switch.g2")
+    assert first.config_entry_id == second.config_entry_id
+    assert first.device_id == second.device_id
+    assert len(hass.config_entries.async_entries("shelly")) == 1
+    assert find_shelly_output(hass, "switch.g2") == ShellyOutput(
+        "A1B2C3D4E5F6", 1, "10.0.0.5", 80, None
+    )
+    assert find_power_sensor(hass, "switch.g2") == "sensor.g2_power"

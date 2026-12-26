@@ -5,9 +5,59 @@ from __future__ import annotations
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import Platform
 from homeassistant.core import HomeAssistant
+from homeassistant.helpers import config_validation as cv
+from homeassistant.helpers import device_registry as dr
+from homeassistant.helpers import issue_registry as ir
 
-PLATFORMS: list[Platform] = []
+from .const import DOMAIN
+from .storage import RuntimeStore
+from .system import SystemController
+
+PLATFORMS: list[Platform] = [
+    Platform.CLIMATE,
+    Platform.SENSOR,
+    Platform.BINARY_SENSOR,
+    Platform.SWITCH,
+    Platform.NUMBER,
+    Platform.DATETIME,
+]
+
+CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
+
+type ZoneHeatingConfigEntry = ConfigEntry[SystemController]
 
 
-async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
+async def async_setup_entry(hass: HomeAssistant, entry: ZoneHeatingConfigEntry) -> bool:
+    dr.async_get(hass).async_get_or_create(
+        config_entry_id=entry.entry_id,
+        identifiers={(DOMAIN, entry.entry_id)},
+        name=entry.title,
+        manufacturer="storebatfar",
+        model="Zone Heating Control",
+    )
+    controller = SystemController(hass, entry)
+    entry.runtime_data = controller
+    await controller.async_setup()
+    entry.async_on_unload(entry.add_update_listener(_async_reload))
+    await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     return True
+
+
+async def async_unload_entry(
+    hass: HomeAssistant, entry: ZoneHeatingConfigEntry
+) -> bool:
+    unloaded = await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
+    if unloaded:
+        await entry.runtime_data.async_shutdown()
+    return unloaded
+
+
+async def async_remove_entry(
+    hass: HomeAssistant, entry: ZoneHeatingConfigEntry
+) -> None:
+    await RuntimeStore(hass, entry.entry_id).remove()
+    ir.async_delete_issue(hass, DOMAIN, f"non_shelly_{entry.entry_id}")
+
+
+async def _async_reload(hass: HomeAssistant, entry: ZoneHeatingConfigEntry) -> None:
+    await hass.config_entries.async_reload(entry.entry_id)

@@ -1,0 +1,362 @@
+"""System controller: one heating system with its zones, pump and shared switches."""
+
+from __future__ import annotations
+
+import logging
+from collections.abc import Callable
+from dataclasses import dataclass
+from datetime import datetime, timedelta
+from typing import Any
+
+from homeassistant.config_entries import ConfigEntry
+from homeassistant.const import STATE_OFF, STATE_ON
+from homeassistant.core import CALLBACK_TYPE, HomeAssistant, callback
+from homeassistant.exceptions import HomeAssistantError
+from homeassistant.helpers import issue_registry as ir
+from homeassistant.helpers.aiohttp_client import async_get_clientsession
+from homeassistant.helpers.event import async_track_point_in_utc_time
+from homeassistant.helpers.start import async_at_started
+from homeassistant.util import dt as dt_util
+
+from .const import (
+    ACTUATOR_NC,
+    CONF_ACTUATOR,
+    CONF_FALLBACK_SHARE,
+    CONF_FROST_TEMP,
+    CONF_HEARTBEAT_TIMEOUT,
+    CONF_PUMP,
+    CONF_PUMP_RUN_ON,
+    CONF_PUMP_START_DELAY,
+    CONF_USE_WATCHDOG,
+    DOMAIN,
+    INTEGRAL_MAX_AGE,
+    SUBENTRY_ZONE,
+    SYSTEM_DEFAULTS,
+    ZONE_STAGGER_S,
+)
+from .pump import PumpLogic
+from .relays import GenericRelay, Relay, ShellyRelay, open_on_for
+from .shelly_discovery import ShellyOutput, find_power_sensor, find_shelly_output
+from .shelly_rpc import ShellyRpc
+from .storage import RuntimeStore, SystemRuntime, ZoneRuntime
+from .zone import ZoneController
+from .zone_config import ZoneConfig
+
+_LOGGER = logging.getLogger(__name__)
+
+
+@dataclass(frozen=True)
+class SystemSettings:
+    actuator: str
+    pump_switch: str | None
+    pump_start_delay: timedelta
+    pump_run_on: timedelta
+    use_watchdog: bool
+    fallback_share: float
+    heartbeat_timeout: timedelta
+    frost_temp: float | None
+
+    @classmethod
+    def from_entry(cls, entry: ConfigEntry) -> SystemSettings:
+        merged: dict[str, Any] = {
+            CONF_ACTUATOR: ACTUATOR_NC,
+            CONF_PUMP: None,
+            **SYSTEM_DEFAULTS,
+            **entry.data,
+            **entry.options,
+        }
+        frost = merged[CONF_FROST_TEMP]
+        return cls(
+            actuator=merged[CONF_ACTUATOR],
+            pump_switch=merged[CONF_PUMP] or None,
+            pump_start_delay=timedelta(minutes=merged[CONF_PUMP_START_DELAY]),
+            pump_run_on=timedelta(minutes=merged[CONF_PUMP_RUN_ON]),
+            use_watchdog=bool(merged[CONF_USE_WATCHDOG]),
+            fallback_share=float(merged[CONF_FALLBACK_SHARE]),
+            heartbeat_timeout=timedelta(minutes=merged[CONF_HEARTBEAT_TIMEOUT]),
+            frost_temp=None if frost is None else float(frost),
+        )
+
+
+class SystemController:
+    def __init__(
+        self,
+        hass: HomeAssistant,
+        entry: ConfigEntry,
+        rpc_factory: Callable[[ShellyOutput], ShellyRpc] | None = None,
+    ) -> None:
+        self.hass = hass
+        self.entry = entry
+        self.settings = SystemSettings.from_entry(entry)
+        self.runtime = SystemRuntime()
+        self.zones: dict[str, ZoneController] = {}
+        self.shelly_outputs: dict[str, ShellyOutput] = {}
+        self._rpc_factory = rpc_factory
+        self._rpcs: dict[str, ShellyRpc] = {}
+        self._store = RuntimeStore(hass, entry.entry_id)
+        self._listeners: list[Callable[[], None]] = []
+        self._pump = (
+            PumpLogic(self.settings.pump_start_delay, self.settings.pump_run_on)
+            if self.settings.pump_switch
+            else None
+        )
+        self._stopped = False
+        self._unsub_started: CALLBACK_TYPE | None = None
+        self._unsub_pump: CALLBACK_TYPE | None = None
+        self._unsub_vacation: CALLBACK_TYPE | None = None
+
+    @property
+    def watch_only(self) -> bool:
+        return self.runtime.watch_only
+
+    @property
+    def fallback_share(self) -> float:
+        return self.settings.fallback_share
+
+    def target_inputs_base(self) -> dict[str, Any]:
+        return {
+            "season_on": self.runtime.season_on,
+            "frost_temp": self.settings.frost_temp,
+            "vacation_on": self.runtime.vacation_on,
+            "vacation_target": self.runtime.vacation_target,
+            "vacation_return": self.runtime.vacation_return,
+        }
+
+    def rpc_for(self, mac: str) -> ShellyRpc:
+        rpc = self._rpcs.get(mac)
+        if rpc is None:
+            outputs = [o for o in self.shelly_outputs.values() if o.mac == mac]
+            if not outputs:
+                raise KeyError(mac)
+            output = outputs[0]
+            if self._rpc_factory is not None:
+                rpc = self._rpc_factory(output)
+            else:
+                rpc = ShellyRpc(
+                    async_get_clientsession(self.hass),
+                    output.host,
+                    output.port,
+                    output.password,
+                )
+            self._rpcs[mac] = rpc
+        return rpc
+
+    def add_listener(self, cb: Callable[[], None]) -> Callable[[], None]:
+        self._listeners.append(cb)
+
+        def remove() -> None:
+            if cb in self._listeners:
+                self._listeners.remove(cb)
+
+        return remove
+
+    async def async_setup(self) -> None:
+        self.runtime = await self._store.load()
+        if self._vacation_return_passed():
+            self._end_vacation()
+
+        subentries = [
+            sub
+            for sub in self.entry.subentries.values()
+            if sub.subentry_type == SUBENTRY_ZONE
+        ]
+        self.runtime.zones = {
+            sub.subentry_id: self.runtime.zones.get(sub.subentry_id, ZoneRuntime())
+            for sub in subentries
+        }
+        generic: list[str] = []
+        for sub in subentries:
+            config = ZoneConfig.from_subentry(sub.subentry_id, sub.data)
+            relays = [
+                self._build_relay(entity_id, config) for entity_id in config.relays
+            ]
+            generic += [r.entity_id for r in relays if not r.is_shelly]
+            self.zones[sub.subentry_id] = ZoneController(
+                self.hass,
+                self,
+                config,
+                self.runtime.zones[sub.subentry_id],
+                relays,
+                {
+                    r.entity_id: find_power_sensor(self.hass, r.entity_id)
+                    for r in relays
+                },
+            )
+        self._update_repair_issue(generic)
+        self._arm_vacation_timer()
+        self._unsub_started = async_at_started(self.hass, self._async_hass_started)
+
+    async def async_shutdown(self) -> None:
+        self._stopped = True
+        for name in ("_unsub_started", "_unsub_pump", "_unsub_vacation"):
+            unsub = getattr(self, name)
+            if unsub is not None:
+                unsub()
+                setattr(self, name, None)
+        for zone in self.zones.values():
+            await zone.async_stop()
+        await self._store.save(self.runtime)
+
+    async def async_set_season(self, on: bool) -> None:
+        self.runtime.season_on = on
+        if not on and not self.watch_only:
+            for zone in self.zones.values():
+                await zone.async_close_all()
+        await self._async_changed()
+
+    async def async_set_watch_only(self, on: bool) -> None:
+        if on == self.runtime.watch_only:
+            return
+        if on:
+            for zone in self.zones.values():
+                await zone.async_close_all()
+            # A pump left running with every loop closed would run dry until the
+            # user leaves watch-only, so it is stopped before control is handed over.
+            await self._async_drive_pump(False)
+            self.runtime.watch_only = True
+            self._save_and_notify()
+            return
+        self.runtime.watch_only = False
+        await self._async_changed()
+
+    async def async_set_vacation(self, on: bool) -> None:
+        self.runtime.vacation_on = on
+        if self._vacation_return_passed():
+            self._end_vacation()
+        self._arm_vacation_timer()
+        await self._async_changed()
+
+    async def async_set_vacation_target(self, value: float) -> None:
+        self.runtime.vacation_target = float(value)
+        await self._async_changed()
+
+    async def async_set_vacation_return(self, value: datetime | None) -> None:
+        self.runtime.vacation_return = None if value is None else dt_util.as_utc(value)
+        if self._vacation_return_passed():
+            self._end_vacation()
+        self._arm_vacation_timer()
+        await self._async_changed()
+
+    def zone_changed(self, zone: ZoneController) -> None:
+        self._update_pump()
+        self._save_and_notify()
+
+    def _build_relay(self, entity_id: str, config: ZoneConfig) -> Relay:
+        open_on = open_on_for(self.settings.actuator, config.hydronic)
+        output = find_shelly_output(self.hass, entity_id)
+        if output is None:
+            return GenericRelay(self.hass, entity_id, open_on)
+        self.shelly_outputs[entity_id] = output
+        return ShellyRelay(
+            self.hass, entity_id, open_on, output, self.rpc_for(output.mac)
+        )
+
+    def _update_repair_issue(self, generic: list[str]) -> None:
+        issue_id = f"non_shelly_{self.entry.entry_id}"
+        if not generic:
+            ir.async_delete_issue(self.hass, DOMAIN, issue_id)
+            return
+        ir.async_create_issue(
+            self.hass,
+            DOMAIN,
+            issue_id,
+            is_fixable=False,
+            severity=ir.IssueSeverity.WARNING,
+            translation_key="non_shelly",
+            translation_placeholders={"relays": ", ".join(generic)},
+        )
+
+    async def _async_hass_started(self, _hass: HomeAssistant) -> None:
+        self._unsub_started = None
+        now = dt_util.utcnow()
+        for zone in self.zones.values():
+            runtime = zone.runtime
+            if (
+                runtime.integral_at is None
+                or now - runtime.integral_at > INTEGRAL_MAX_AGE
+            ):
+                runtime.integral = 0.0
+                runtime.integral_at = None
+        for index, zone in enumerate(list(self.zones.values())):
+            if self._stopped:
+                return
+            await zone.async_start(delay_s=index * ZONE_STAGGER_S)
+
+    async def _async_changed(self) -> None:
+        for zone in self.zones.values():
+            await zone.async_recalculate()
+        self._save_and_notify()
+
+    def _save_and_notify(self) -> None:
+        self._store.schedule_save(self.runtime)
+        for cb in list(self._listeners):
+            cb()
+
+    def _vacation_return_passed(self) -> bool:
+        return (
+            self.runtime.vacation_on
+            and self.runtime.vacation_return is not None
+            and self.runtime.vacation_return <= dt_util.utcnow()
+        )
+
+    def _end_vacation(self) -> None:
+        self.runtime.vacation_on = False
+        self.runtime.vacation_return = None
+
+    def _arm_vacation_timer(self) -> None:
+        if self._unsub_vacation is not None:
+            self._unsub_vacation()
+            self._unsub_vacation = None
+        if self.runtime.vacation_on and self.runtime.vacation_return is not None:
+            self._unsub_vacation = async_track_point_in_utc_time(
+                self.hass, self._async_vacation_due, self.runtime.vacation_return
+            )
+
+    async def _async_vacation_due(self, _now: datetime) -> None:
+        self._unsub_vacation = None
+        self._end_vacation()
+        await self._async_changed()
+
+    def _update_pump(self) -> None:
+        if self._pump is None or self._stopped:
+            return
+        now = dt_util.utcnow()
+        open_times = [
+            zone.open_since
+            for zone in self.zones.values()
+            if zone.config.hydronic and zone.is_open and zone.open_since is not None
+        ]
+        open_since = min(open_times) if open_times else None
+        desired = self._pump.desired(open_since, now)
+        if self._unsub_pump is not None:
+            self._unsub_pump()
+            self._unsub_pump = None
+        due = self._pump.next_check(open_since, now)
+        if due is not None:
+            self._unsub_pump = async_track_point_in_utc_time(
+                self.hass, self._pump_due, due
+            )
+        if not self.watch_only:
+            self.entry.async_create_task(self.hass, self._async_drive_pump(desired))
+
+    @callback
+    def _pump_due(self, _now: datetime) -> None:
+        self._unsub_pump = None
+        self._update_pump()
+
+    async def _async_drive_pump(self, on: bool) -> None:
+        pump = self.settings.pump_switch
+        if pump is None:
+            return
+        state = self.hass.states.get(pump)
+        if state is None or state.state == (STATE_ON if on else STATE_OFF):
+            return
+        try:
+            await self.hass.services.async_call(
+                "switch",
+                "turn_on" if on else "turn_off",
+                {"entity_id": pump},
+                blocking=True,
+            )
+        except HomeAssistantError as err:
+            _LOGGER.warning("Pump command to %s failed: %s", pump, err)

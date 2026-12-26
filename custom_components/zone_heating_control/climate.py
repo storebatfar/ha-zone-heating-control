@@ -1,0 +1,90 @@
+"""One thermostat per zone."""
+
+from __future__ import annotations
+
+from typing import Any, ClassVar
+
+from homeassistant.components.climate import (
+    ClimateEntity,
+    ClimateEntityFeature,
+    HVACAction,
+    HVACMode,
+)
+from homeassistant.const import ATTR_TEMPERATURE, UnitOfTemperature
+from homeassistant.core import HomeAssistant
+from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
+
+from . import ZoneHeatingConfigEntry
+from .entity import ZoneEntity
+from .system import SystemController
+from .target import Mode
+from .zone import ZoneController
+
+
+async def async_setup_entry(
+    hass: HomeAssistant,
+    entry: ZoneHeatingConfigEntry,
+    async_add_entities: AddConfigEntryEntitiesCallback,
+) -> None:
+    system = entry.runtime_data
+    for subentry_id, zone in system.zones.items():
+        async_add_entities([ZoneClimate(system, zone)], config_subentry_id=subentry_id)
+
+
+class ZoneClimate(ZoneEntity, ClimateEntity):
+    _attr_name = None
+    _attr_hvac_modes: ClassVar[list[HVACMode]] = [HVACMode.HEAT, HVACMode.OFF]
+    _attr_temperature_unit = UnitOfTemperature.CELSIUS
+    _attr_target_temperature_step = 0.5
+    _attr_supported_features = (
+        ClimateEntityFeature.TARGET_TEMPERATURE
+        | ClimateEntityFeature.TURN_ON
+        | ClimateEntityFeature.TURN_OFF
+    )
+
+    def __init__(self, system: SystemController, zone: ZoneController) -> None:
+        super().__init__(system, zone, "climate")
+        self._attr_min_temp = zone.config.min_temp
+        self._attr_max_temp = zone.config.max_temp
+
+    @property
+    def hvac_mode(self) -> HVACMode:
+        return HVACMode.HEAT if self.zone.runtime.hvac_on else HVACMode.OFF
+
+    @property
+    def hvac_action(self) -> HVACAction:
+        if self.zone.is_open:
+            return HVACAction.HEATING
+        if not self.zone.runtime.hvac_on or self.zone.result.mode is Mode.OFF:
+            return HVACAction.OFF
+        return HVACAction.IDLE
+
+    @property
+    def target_temperature(self) -> float:
+        return self.zone.runtime.target
+
+    @property
+    def current_temperature(self) -> float | None:
+        return self.zone.current_temperature
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        result = self.zone.result
+        return {
+            "effective_target": result.target,
+            "share": round(self.zone.share, 1),
+            "mode": result.mode.value,
+            "setback_active": result.mode is Mode.SETBACK,
+            "preheating": result.mode is Mode.PREHEAT,
+        }
+
+    async def async_set_temperature(self, **kwargs: Any) -> None:
+        if (mode := kwargs.get("hvac_mode")) is not None:
+            self.zone.runtime.hvac_on = mode == HVACMode.HEAT
+        if (temperature := kwargs.get(ATTR_TEMPERATURE)) is not None:
+            await self.zone.async_set_target(temperature)
+        else:
+            await self.zone.async_recalculate()
+
+    async def async_set_hvac_mode(self, hvac_mode: HVACMode) -> None:
+        await self.zone.async_set_hvac_on(hvac_mode == HVACMode.HEAT)

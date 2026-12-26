@@ -1,0 +1,51 @@
+"""UI text: English source, identical en.json, Danish with the same keys."""
+
+from __future__ import annotations
+
+import json
+import re
+from pathlib import Path
+
+PACKAGE = Path(__file__).parent.parent / "custom_components" / "zone_heating_control"
+PLACEHOLDER = re.compile(r"\{(\w+)\}")
+
+
+def _load(path: Path) -> dict:
+    return json.loads(path.read_text(encoding="utf-8"))
+
+
+def _leaves(node: dict, prefix: tuple[str, ...] = ()) -> dict[tuple[str, ...], str]:
+    found: dict[tuple[str, ...], str] = {}
+    for key, value in node.items():
+        if isinstance(value, dict):
+            found.update(_leaves(value, (*prefix, key)))
+        else:
+            found[(*prefix, key)] = value
+    return found
+
+
+def test_en_matches_strings_and_da_has_same_keys():
+    strings = _load(PACKAGE / "strings.json")
+    assert _load(PACKAGE / "translations" / "en.json") == strings
+
+    en = _leaves(strings)
+    da = _leaves(_load(PACKAGE / "translations" / "da.json"))
+    assert set(da) == set(en)
+    for path, text in da.items():
+        assert isinstance(text, str) and text.strip(), path
+        declared = set(PLACEHOLDER.findall(en[path]))
+        assert set(PLACEHOLDER.findall(text)) == declared, path
+        for source in (text, en[path]):
+            assert "{" not in PLACEHOLDER.sub("", source), path
+            assert "}" not in PLACEHOLDER.sub("", source), path
+
+
+def test_danish_entity_names():
+    entity = _load(PACKAGE / "translations" / "da.json")["entity"]
+    assert entity["switch"]["heating_season"]["name"] == "Opvarmning"
+    assert entity["switch"]["watch_only"]["name"] == "Kun overvågning"
+    assert entity["switch"]["vacation"]["name"] == "Ferie"
+    assert entity["number"]["vacation_target"]["name"] == "Ferietemperatur"
+    assert entity["datetime"]["vacation_return"]["name"] == "Ferie slutter"
+    assert entity["sensor"]["share"]["name"] == "Andel"
+    assert entity["binary_sensor"]["problem"]["name"] == "Problem"

@@ -1,0 +1,336 @@
+"""System controller: start-up, season, watch-only, vacation, pump and persistence."""
+
+from __future__ import annotations
+
+from datetime import timedelta
+
+from homeassistant.const import EVENT_HOMEASSISTANT_STARTED
+from homeassistant.core import CoreState
+from homeassistant.helpers import issue_registry as ir
+from homeassistant.util import dt as dt_util
+
+from custom_components.zone_heating_control.const import DOMAIN
+from custom_components.zone_heating_control.target import Mode
+
+from .common import (
+    MAC,
+    SYSTEM_ENTRY_ID,
+    add_generic_switch,
+    add_shelly_switch,
+    register_switch_services,
+    set_temp,
+    zone_data,
+)
+from .test_zone_cycles import advance
+
+MAC2 = "AABBCCDDEEFF"
+OPEN_720 = ("Switch.Set", {"id": 0, "on": True, "toggle_after": 720})
+CLOSE_0 = ("Switch.Set", {"id": 0, "on": False})
+
+
+def stue(hass, channel: int = 0, mac: str = MAC, **extra):
+    add_shelly_switch(hass, "switch.stue", mac, channel)
+    set_temp(hass, "sensor.stue", 20.0)
+    return zone_data(subentry_id="stue", **extra)
+
+
+def bad(hass, channel: int = 1, mac: str = MAC):
+    add_shelly_switch(hass, "switch.bad", mac, channel)
+    set_temp(hass, "sensor.bad", 20.0)
+    return zone_data("Bad", ("switch.bad",), ("sensor.bad",), subentry_id="bad")
+
+
+async def test_fresh_install_starts_in_watch_only(hass, make_system, rpcs):
+    calls = await register_switch_services(hass)
+    add_generic_switch(hass, "switch.gang")
+    set_temp(hass, "sensor.gang", 18.0)
+    gang = zone_data("Gang", ("switch.gang",), ("sensor.gang",))
+    _, system = await make_system([stue(hass), gang], fresh=True)
+    assert system.watch_only
+    assert system.zones["stue"].share == 40.0
+    assert all(rpc.calls == [] for rpc in rpcs.values())
+    assert calls == []
+
+
+async def test_zones_start_after_ha_started_and_are_staggered(
+    hass, make_system, rpcs, freezer
+):
+    hass.set_state(CoreState.starting)
+    await make_system([stue(hass), bad(hass)])
+    assert rpcs[MAC].calls == []
+
+    hass.bus.async_fire(EVENT_HOMEASSISTANT_STARTED)
+    await hass.async_block_till_done()
+    assert rpcs[MAC].calls == [OPEN_720]
+
+    await advance(hass, freezer, 19)
+    assert len(rpcs[MAC].calls) == 1
+    await advance(hass, freezer, 1)
+    assert rpcs[MAC].calls == [
+        OPEN_720,
+        ("Switch.Set", {"id": 1, "on": True, "toggle_after": 720}),
+    ]
+
+
+async def test_two_channels_of_one_shelly_share_one_client(hass, make_system, rpcs):
+    _, system = await make_system([stue(hass), bad(hass)])
+    assert list(rpcs) == [MAC]
+    assert system.rpc_for(MAC) is rpcs[MAC]
+    assert set(system.shelly_outputs) == {"switch.stue", "switch.bad"}
+    assert system.shelly_outputs["switch.bad"].channel == 1
+
+
+async def test_stale_integral_is_discarded_on_start(hass, make_system):
+    integral_at = dt_util.utcnow() - timedelta(hours=7)
+    runtime = {
+        "zones": {"stue": {"integral": 30.0, "integral_at": integral_at.isoformat()}}
+    }
+    _, system = await make_system([stue(hass)], runtime=runtime)
+    assert system.zones["stue"].share == 40.0
+    assert system.zones["stue"].runtime.integral == 0.0
+
+
+async def test_integral_without_timestamp_is_discarded(hass, make_system):
+    _, system = await make_system(
+        [stue(hass)], runtime={"zones": {"stue": {"integral": 30.0}}}
+    )
+    assert system.zones["stue"].share == 40.0
+
+
+async def test_recent_integral_is_kept_on_start(hass, make_system):
+    integral_at = dt_util.utcnow() - timedelta(hours=1)
+    runtime = {
+        "zones": {"stue": {"integral": 30.0, "integral_at": integral_at.isoformat()}}
+    }
+    _, system = await make_system([stue(hass)], runtime=runtime)
+    assert system.zones["stue"].share == 70.0
+    assert system.zones["stue"].runtime.integral == 30.0
+
+
+async def test_vacation_return_in_past_ends_vacation_at_startup(hass, make_system):
+    yesterday = dt_util.utcnow() - timedelta(days=1)
+    runtime = {"vacation_on": True, "vacation_return": yesterday.isoformat()}
+    _, system = await make_system([stue(hass)], runtime=runtime)
+    assert hass.states.get("switch.gulvvarme_vacation").state == "off"
+    assert system.runtime.vacation_return is None
+    assert system.zones["stue"].result.mode is Mode.NORMAL
+
+
+async def test_vacation_ends_itself_at_return_time(hass, make_system, freezer):
+    back = dt_util.utcnow() + timedelta(hours=5)
+    runtime = {"vacation_on": True, "vacation_return": back.isoformat()}
+    _, system = await make_system([stue(hass)], runtime=runtime)
+    assert system.zones["stue"].result.mode is Mode.VACATION
+
+    await advance(hass, freezer, 5 * 3600 - 60)
+    assert system.runtime.vacation_on
+    await advance(hass, freezer, 60)
+    assert not system.runtime.vacation_on
+    assert system.runtime.vacation_return is None
+    assert system.zones["stue"].result.mode is Mode.NORMAL
+    assert hass.states.get("switch.gulvvarme_vacation").state == "off"
+
+
+async def test_turning_vacation_on_with_past_return_ends_it(hass, make_system):
+    _, system = await make_system([stue(hass)])
+    await system.async_set_vacation_return(dt_util.utcnow() - timedelta(hours=1))
+    await system.async_set_vacation(True)
+    assert not system.runtime.vacation_on
+    assert system.runtime.vacation_return is None
+
+
+async def test_vacation_target_applies_to_every_zone(hass, make_system):
+    _, system = await make_system([stue(hass), bad(hass)])
+    await system.async_set_vacation_target(15.0)
+    await system.async_set_vacation(True)
+    for zone in system.zones.values():
+        assert zone.result.mode is Mode.VACATION
+        assert zone.result.target == 15.0
+
+
+async def test_season_off_closes_everything_and_zone_reports_off(
+    hass, make_system, rpcs
+):
+    _, system = await make_system([stue(hass)])
+    rpcs[MAC].calls.clear()
+    await hass.services.async_call(
+        "switch",
+        "turn_off",
+        {"entity_id": "switch.gulvvarme_heating_season"},
+        blocking=True,
+    )
+    await hass.async_block_till_done()
+    assert CLOSE_0 in rpcs[MAC].calls
+    zone = system.zones["stue"]
+    assert zone.result.target is None
+    assert not zone.is_open
+    climate = hass.states.get("climate.stue")
+    assert climate.state == "heat"
+    assert climate.attributes["hvac_action"] == "off"
+    assert climate.attributes["effective_target"] is None
+
+
+async def test_season_on_recalculates(hass, make_system, rpcs):
+    _, system = await make_system([stue(hass)], runtime={"season_on": False})
+    assert system.zones["stue"].result.target is None
+    await system.async_set_season(True)
+    assert system.zones["stue"].result.target == 21.0
+
+
+async def test_entering_watch_only_closes_relays_once(hass, make_system, rpcs, freezer):
+    _, system = await make_system([stue(hass)])
+    rpcs[MAC].calls.clear()
+    await hass.services.async_call(
+        "switch", "turn_on", {"entity_id": "switch.gulvvarme_watch_only"}, blocking=True
+    )
+    await hass.async_block_till_done()
+    assert system.watch_only
+    assert rpcs[MAC].calls == [CLOSE_0]
+
+    await advance(hass, freezer, 1800)
+    await advance(hass, freezer, 1800)
+    assert rpcs[MAC].calls == [CLOSE_0]
+
+
+async def test_leaving_watch_only_recalculates_and_drives(
+    hass, make_system, rpcs, freezer
+):
+    _, system = await make_system([stue(hass)], fresh=True)
+    assert rpcs[MAC].calls == []
+    await system.async_set_watch_only(False)
+    await hass.async_block_till_done()
+    assert rpcs[MAC].calls[-1][1]["on"] is True
+
+
+async def test_pump_follows_hydronic_loops_with_delay_and_run_on(
+    hass, make_system, freezer
+):
+    calls = await register_switch_services(hass)
+    add_generic_switch(hass, "switch.pump")
+    _, system = await make_system([stue(hass)], pump_switch="switch.pump")
+    assert system.zones["stue"].is_open
+    assert calls == []
+
+    await advance(hass, freezer, 179)
+    assert calls == []
+    await advance(hass, freezer, 1)
+    assert calls == [("turn_on", "switch.pump")]
+
+    await advance(hass, freezer, 540)
+    assert not system.zones["stue"].is_open
+    assert calls == [("turn_on", "switch.pump")]
+    await advance(hass, freezer, 299)
+    assert calls == [("turn_on", "switch.pump")]
+    await advance(hass, freezer, 1)
+    assert calls == [("turn_on", "switch.pump"), ("turn_off", "switch.pump")]
+
+
+async def test_pump_is_not_commanded_in_watch_only(hass, make_system, freezer):
+    calls = await register_switch_services(hass)
+    add_generic_switch(hass, "switch.pump")
+    await make_system([stue(hass)], fresh=True, pump_switch="switch.pump")
+    await advance(hass, freezer, 600)
+    assert calls == []
+
+
+async def test_entering_watch_only_stops_a_running_pump(hass, make_system, freezer):
+    calls = await register_switch_services(hass)
+    add_generic_switch(hass, "switch.pump")
+    _, system = await make_system([stue(hass)], pump_switch="switch.pump")
+    await advance(hass, freezer, 180)
+    await system.async_set_watch_only(True)
+    await hass.async_block_till_done()
+    assert calls == [("turn_on", "switch.pump"), ("turn_off", "switch.pump")]
+    await advance(hass, freezer, 1800)
+    assert len(calls) == 2
+
+
+async def test_electric_zone_never_starts_pump(hass, make_system, freezer):
+    calls = await register_switch_services(hass)
+    add_generic_switch(hass, "switch.pump")
+    add_shelly_switch(hass, "switch.ovn", MAC, 0)
+    set_temp(hass, "sensor.ovn", 20.0)
+    zone = zone_data("Ovn", ("switch.ovn",), ("sensor.ovn",), heating_type="electric")
+    _, system = await make_system([zone], pump_switch="switch.pump")
+    assert next(iter(system.zones.values())).is_open
+    await advance(hass, freezer, 900)
+    assert calls == []
+
+
+async def test_generic_relay_creates_repair_issue(hass, make_system):
+    await register_switch_services(hass)
+    add_generic_switch(hass, "switch.gang")
+    set_temp(hass, "sensor.gang", 20.0)
+    gang = zone_data("Gang", ("switch.gang",), ("sensor.gang",))
+    await make_system([stue(hass), gang])
+    issue = ir.async_get(hass).async_get_issue(DOMAIN, f"non_shelly_{SYSTEM_ENTRY_ID}")
+    assert issue is not None
+    assert issue.severity is ir.IssueSeverity.WARNING
+    assert not issue.is_fixable
+    assert issue.translation_placeholders == {"relays": "switch.gang"}
+
+
+async def test_all_shelly_relays_raise_no_issue(hass, make_system):
+    ir.async_create_issue(
+        hass,
+        DOMAIN,
+        f"non_shelly_{SYSTEM_ENTRY_ID}",
+        is_fixable=False,
+        severity=ir.IssueSeverity.WARNING,
+        translation_key="non_shelly",
+    )
+    await make_system([stue(hass)])
+    issue = ir.async_get(hass).async_get_issue(DOMAIN, f"non_shelly_{SYSTEM_ENTRY_ID}")
+    assert issue is None
+
+
+async def test_climate_set_temperature_persists_across_reload(hass, make_system):
+    entry, system = await make_system([stue(hass)])
+    await hass.services.async_call(
+        "climate",
+        "set_temperature",
+        {"entity_id": "climate.stue", "temperature": 22.5},
+        blocking=True,
+    )
+    await hass.services.async_call(
+        "climate",
+        "set_hvac_mode",
+        {"entity_id": "climate.stue", "hvac_mode": "off"},
+        blocking=True,
+    )
+    await system.async_set_season(False)
+    old_zone = system.zones["stue"]
+
+    assert await hass.config_entries.async_reload(entry.entry_id)
+    await hass.async_block_till_done()
+
+    reloaded = entry.runtime_data
+    assert reloaded is not system
+    assert reloaded.zones["stue"] is not old_zone
+    assert not reloaded.runtime.season_on
+    climate = hass.states.get("climate.stue")
+    assert climate.attributes["temperature"] == 22.5
+    assert climate.state == "off"
+
+
+async def test_unload_sends_no_relay_commands(hass, make_system, rpcs, freezer):
+    calls = await register_switch_services(hass)
+    add_generic_switch(hass, "switch.pump")
+    entry, _ = await make_system([stue(hass)], pump_switch="switch.pump")
+    await advance(hass, freezer, 180)
+    rpcs[MAC].calls.clear()
+    calls.clear()
+
+    assert await hass.config_entries.async_unload(entry.entry_id)
+    await hass.async_block_till_done()
+    await advance(hass, freezer, 3600)
+    assert rpcs[MAC].calls == []
+    assert calls == []
+
+
+async def test_option_change_reloads_entry(hass, make_system):
+    entry, system = await make_system([stue(hass)])
+    hass.config_entries.async_update_entry(entry, options={"fallback_share": 50})
+    await hass.async_block_till_done()
+    assert entry.runtime_data is not system
+    assert entry.runtime_data.settings.fallback_share == 50.0

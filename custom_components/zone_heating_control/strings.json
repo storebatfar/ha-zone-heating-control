@@ -1,0 +1,41 @@
+{
+  "entity": {
+    "binary_sensor": {
+      "problem": {
+        "name": "Problem"
+      }
+    },
+    "datetime": {
+      "vacation_return": {
+        "name": "Vacation ends"
+      }
+    },
+    "number": {
+      "vacation_target": {
+        "name": "Vacation temperature"
+      }
+    },
+    "sensor": {
+      "share": {
+        "name": "Share"
+      }
+    },
+    "switch": {
+      "heating_season": {
+        "name": "Heating season"
+      },
+      "vacation": {
+        "name": "Vacation"
+      },
+      "watch_only": {
+        "name": "Watch only"
+      }
+    }
+  },
+  "issues": {
+    "non_shelly": {
+      "title": "Some relays are not Shelly Gen2+ outputs",
+      "description": "These relays are switched with plain switch calls: {relays}. If Home Assistant stops, a loop that is open stays open, because only a Shelly Gen2+ ends its own pulse and runs the watchdog script. Use Shelly Gen2+ relays where you can."
+    }
+  }
+}
