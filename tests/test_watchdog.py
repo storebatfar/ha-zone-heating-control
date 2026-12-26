@@ -370,7 +370,7 @@ async def test_unreachable_orphan_stays_recorded(hass, make_system, rpcs):
 
 async def test_watchdog_never_installed_leaves_devices_alone(hass, make_system, rpcs):
     await make_system([stue(hass)], use_watchdog=False)
-    assert set(methods(rpcs[MAC])) == {"Switch.Set"}
+    assert set(methods(rpcs[MAC])) == {"Switch.Set", "Switch.GetConfig"}
 
 
 async def test_install_is_remembered(hass, make_system, hass_storage, freezer):

@@ -11,6 +11,7 @@ from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 
 from .const import CONF_RELAYS, DOMAIN, SUBENTRY_ZONE
+from .device_check import issue_id as output_config_issue_id
 from .shelly_discovery import ShellyOutput, find_shelly_device, find_shelly_output
 from .shelly_rpc import ShellyRpc
 from .storage import RuntimeStore
@@ -71,6 +72,8 @@ async def async_remove_entry(
             output = find_shelly_output(hass, entity_id)
             if output is not None:
                 outputs.setdefault(output.mac, output)
+    for mac in outputs:
+        ir.async_delete_issue(hass, DOMAIN, output_config_issue_id(mac))
     for mac in recorded - set(outputs):
         if (device := find_shelly_device(hass, mac)) is not None:
             outputs[mac] = device

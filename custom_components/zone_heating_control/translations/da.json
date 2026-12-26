@@ -260,6 +260,22 @@
     "watchdog_failed": {
       "title": "Shelly-vagthunden kunne ikke installeres",
       "description": "Vagthundescriptet kunne ikke sættes op på en Shelly, så dens kredse har ingen sikkerhedsnet, hvis Home Assistant holder op med at svare. Enheden svarede: {error}. Tjek at Shellyen er online og har en ledig scriptplads. Integrationen prøver igen ved næste ændring eller genstart."
+    },
+    "shelly_output_config": {
+      "title": "Et Shelly-output starter ikke sikkert efter strømsvigt",
+      "description": "På Shellyen på {device} starter output {channels} ikke slukket, når Shellyen får strøm igen, eller har sin egen til/fra-timer. Efter et strømsvigt kan en kreds så blive stående åben uden en timer, der lukker den, eller Shellyen kan skifte af sig selv mod varmeplanen. Åbn løsningen for at rette det.",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "Skal Shellyens outputindstillinger ændres?",
+            "description": "Dette ændrer indstillinger på Shellyen på {device}. For output {channels} sættes tilstanden ved strøm på til slukket, og Shellyens egne auto-til- og auto-fra-timere slås fra. Så starter outputtet slukket efter et strømsvigt i stedet for i sin sidste tilstand, og Shellyens timere kæmper ikke imod varmecyklussen. Intet andet på enheden ændres."
+          }
+        },
+        "abort": {
+          "entry_gone": "Varmesystemet kører ikke, så der blev ikke ændret noget. Prøv igen, når det er startet.",
+          "fix_failed": "Shellyen kunne ikke opdateres, så intet blev rettet. Tjek at den er online, og prøv igen."
+        }
+      }
     }
   }
 }

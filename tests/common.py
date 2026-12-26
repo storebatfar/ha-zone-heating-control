@@ -12,6 +12,8 @@ from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from custom_components.zone_heating_control.shelly_rpc import ShellyRpcError
 
+SAFE_SWITCH_CONFIG = {"initial_state": "off", "auto_on": False, "auto_off": False}
+
 
 class FakeShellyRpc:
     """Stands in for ShellyRpc; records calls and serves canned responses."""
@@ -22,7 +24,10 @@ class FakeShellyRpc:
         fail: set[str] | None = None,
     ) -> None:
         self.calls: list[tuple[str, dict]] = []
-        self.responses: dict[str, Any] = responses or {}
+        self.responses: dict[str, Any] = {
+            "Switch.GetConfig": SAFE_SWITCH_CONFIG,
+            **(responses or {}),
+        }
         self.fail: set[str] = fail or set()
 
     async def call(self, method: str, params: dict | None = None) -> dict:

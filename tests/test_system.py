@@ -28,6 +28,10 @@ OPEN_720 = ("Switch.Set", {"id": 0, "on": True, "toggle_after": 720})
 CLOSE_0 = ("Switch.Set", {"id": 0, "on": False})
 
 
+def sent(rpc) -> list:
+    return [call for call in rpc.calls if call[0] == "Switch.Set"]
+
+
 def stue(hass, channel: int = 0, mac: str = MAC, **extra):
     add_shelly_switch(hass, "switch.stue", mac, channel)
     set_temp(hass, "sensor.stue", 20.0)
@@ -48,7 +52,7 @@ async def test_fresh_install_starts_in_watch_only(hass, make_system, rpcs):
     _, system = await make_system([stue(hass), gang], fresh=True)
     assert system.watch_only
     assert system.zones["stue"].share == 40.0
-    assert all(rpc.calls == [] for rpc in rpcs.values())
+    assert all(sent(rpc) == [] for rpc in rpcs.values())
     assert calls == []
 
 
@@ -61,12 +65,12 @@ async def test_zones_start_after_ha_started_and_are_staggered(
 
     hass.bus.async_fire(EVENT_HOMEASSISTANT_STARTED)
     await hass.async_block_till_done()
-    assert rpcs[MAC].calls == [OPEN_720]
+    assert sent(rpcs[MAC]) == [OPEN_720]
 
     await advance(hass, freezer, 19)
-    assert len(rpcs[MAC].calls) == 1
+    assert len(sent(rpcs[MAC])) == 1
     await advance(hass, freezer, 1)
-    assert rpcs[MAC].calls == [
+    assert sent(rpcs[MAC]) == [
         OPEN_720,
         ("Switch.Set", {"id": 1, "on": True, "toggle_after": 720}),
     ]
@@ -217,7 +221,7 @@ async def test_leaving_watch_only_recalculates_and_drives(
     hass, make_system, rpcs, freezer
 ):
     _, system = await make_system([stue(hass)], fresh=True)
-    assert rpcs[MAC].calls == []
+    assert sent(rpcs[MAC]) == []
     await system.async_set_watch_only(False)
     await hass.async_block_till_done()
     assert rpcs[MAC].calls[-1][1]["on"] is True

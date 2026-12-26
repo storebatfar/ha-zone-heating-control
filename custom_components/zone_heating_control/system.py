@@ -38,6 +38,7 @@ from .const import (
     SYSTEM_DEFAULTS,
     ZONE_STAGGER_S,
 )
+from .device_check import find_bad_outputs, sync_issue
 from .pump import PumpLogic
 from .relays import GenericRelay, Relay, ShellyRelay, open_on_for
 from .shelly_discovery import (
@@ -46,7 +47,7 @@ from .shelly_discovery import (
     find_shelly_device,
     find_shelly_output,
 )
-from .shelly_rpc import ShellyRpc
+from .shelly_rpc import ShellyRpc, ShellyRpcError
 from .storage import RuntimeStore, SystemRuntime, ZoneRuntime
 from .watchdog import WatchdogConfig, WatchdogManager, WatchdogOutput
 from .zone import ZoneController
@@ -301,6 +302,22 @@ class SystemController:
             if self._stopped:
                 return
             await zone.async_start(delay_s=index * ZONE_STAGGER_S)
+        self.entry.async_create_background_task(
+            self.hass, self._async_check_outputs(), "shelly output check"
+        )
+
+    async def _async_check_outputs(self) -> None:
+        for mac in self._watchdog_macs():
+            if self._stopped:
+                return
+            outputs = [o for o in self.shelly_outputs.values() if o.mac == mac]
+            channels = sorted({o.channel for o in outputs})
+            try:
+                bad = await find_bad_outputs(self.rpc_for(mac), channels)
+            except (KeyError, ShellyRpcError) as err:
+                _LOGGER.warning("Could not check outputs on Shelly %s: %s", mac, err)
+                continue
+            sync_issue(self.hass, self.entry.entry_id, mac, outputs[0].host, bad)
 
     async def _async_changed(self) -> None:
         for zone in self.zones.values():
