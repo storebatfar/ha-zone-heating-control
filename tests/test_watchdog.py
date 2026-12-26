@@ -23,6 +23,7 @@ from .test_zone_cycles import advance
 
 PACKAGE = Path(__file__).parent.parent / "custom_components" / "zone_heating_control"
 CODE = (PACKAGE / "watchdog.js").read_text(encoding="utf-8")
+RELOAD = "zhcBeat();zhcReload()"
 MAC2 = "AABBCCDDEEFF"
 MAC3 = "112233445566"
 CFG = WatchdogConfig(
@@ -150,7 +151,7 @@ async def test_unchanged_code_is_not_reuploaded_and_running_script_reloads(hass)
     assert "Script.Stop" not in order
     assert "Script.Start" not in order
     assert order[-1] == "Script.Eval"
-    assert params(rpc, "Script.Eval") == [{"id": 1, "code": "zhcReload()"}]
+    assert params(rpc, "Script.Eval") == [{"id": 1, "code": RELOAD}]
     assert kvs_configs(rpc)[0]["share"] == 30
 
 
@@ -303,6 +304,7 @@ async def test_watch_only_stops_heartbeats_and_stands_down(
     await system.async_set_watch_only(False)
     await hass.async_block_till_done()
     assert kvs_configs(rpcs[MAC])[-1]["stand_down"] is False
+    assert {"id": 1, "code": RELOAD} in params(rpcs[MAC], "Script.Eval")
     await advance(hass, freezer, 61)
     assert {"id": 1, "code": "zhcBeat()"} in params(rpcs[MAC], "Script.Eval")
 
@@ -327,25 +329,6 @@ async def test_failed_remove_keeps_device_recorded(hass, make_system, rpcs):
         [stue(hass)], runtime={"watchdog_macs": [MAC]}, use_watchdog=False
     )
     assert system.runtime.watchdog_macs == {MAC}
-
-
-async def test_legacy_flag_is_resolved_by_listing_devices(hass, make_system, rpcs):
-    _, system = await make_system(
-        [stue(hass)], runtime={"watchdog_installed": True}, use_watchdog=False
-    )
-    assert methods(rpcs[MAC])[0] == "Script.List"
-    assert params(rpcs[MAC], "Script.Delete") == [{"id": 1}]
-    assert system.runtime.watchdog_macs == set()
-
-
-async def test_legacy_flag_with_watchdog_on_records_real_set(hass, make_system, rpcs):
-    add_shelly_switch(hass, "switch.other", MAC2, 0)
-    rpcs[MAC2] = FakeShellyRpc(responses={"Script.List": {"scripts": []}})
-    _, system = await make_system(
-        [stue(hass)], runtime={"watchdog_installed": True}, use_watchdog=True
-    )
-    assert system.runtime.watchdog_macs == {MAC}
-    assert rpcs.get(MAC2, FakeShellyRpc()).calls == []
 
 
 async def test_orphaned_script_is_removed(hass, make_system, rpcs):
@@ -458,3 +441,19 @@ async def test_unload_stops_heartbeats(hass, make_system, rpcs, freezer):
 def test_watchdog_js_defines_the_entry_points():
     assert "function zhcBeat" in CODE and "function zhcReload" in CODE
     assert f'"{KVS_KEY}"' in CODE
+
+
+async def test_leaving_watch_only_beats_every_device(hass, make_system, rpcs):
+    rpcs[MAC2] = FakeShellyRpc(responses=installed(script_id=5))
+    add_shelly_switch(hass, "switch.loft", MAC2, 0)
+    set_temp(hass, "sensor.loft", 20.0)
+    loft = zone_data("Loft", ("switch.loft",), ("sensor.loft",), subentry_id="loft")
+    _, system = await make_system(
+        [stue(hass), loft], runtime={"watch_only": True}, use_watchdog=True
+    )
+    rpcs[MAC].calls.clear()
+    rpcs[MAC2].calls.clear()
+    await system.async_set_watch_only(False)
+    await hass.async_block_till_done()
+    assert params(rpcs[MAC], "Script.Eval") == [{"id": 1, "code": RELOAD}]
+    assert params(rpcs[MAC2], "Script.Eval") == [{"id": 5, "code": RELOAD}]

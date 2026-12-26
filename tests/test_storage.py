@@ -118,9 +118,9 @@ async def test_remove_deletes_the_file(
 
 def test_watchdog_macs_load_tolerantly():
     assert SystemRuntime.from_dict({}).watchdog_macs == set()
-    assert SystemRuntime.from_dict({"watchdog_installed": False}).watchdog_macs == set()
-    assert SystemRuntime.from_dict({"watchdog_installed": True}).watchdog_macs is None
-    assert SystemRuntime.from_dict({"watchdog_macs": None}).watchdog_macs is None
+    assert SystemRuntime.from_dict({"watchdog_installed": True}).watchdog_macs == set()
+    assert SystemRuntime.from_dict({"watchdog_macs": None}).watchdog_macs == set()
+    assert SystemRuntime.from_dict({"watchdog_macs": "A"}).watchdog_macs == set()
     assert SystemRuntime.from_dict({"watchdog_macs": ["A", 3]}).watchdog_macs == {"A"}
     assert SystemRuntime(watchdog_macs={"B", "A"}).to_dict()["watchdog_macs"] == [
         "A",

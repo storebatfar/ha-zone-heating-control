@@ -106,13 +106,6 @@ class WatchdogManager:
             except ShellyRpcError as err:
                 _LOGGER.debug("Watchdog heartbeat to Shelly %s failed: %s", mac, err)
 
-    async def async_installed(self, mac: str) -> bool | None:
-        try:
-            return await self._async_find(self._rpc_for(mac)) is not None
-        except ShellyRpcError as err:
-            _LOGGER.debug("Could not list scripts on Shelly %s: %s", mac, err)
-            return None
-
     async def async_remove(self, mac: str) -> bool:
         """Return True once the device is known to have no watchdog script."""
         async with self._lock(mac):
@@ -181,7 +174,12 @@ class WatchdogManager:
         )
         await rpc.call("KVS.Set", {"key": KVS_KEY, "value": config.to_json()})
         if running:
-            await rpc.call("Script.Eval", {"id": script_id, "code": "zhcReload()"})
+            # A config push only happens while HA is alive. Without the beat, a
+            # script whose last beat went stale (watch-only) would start fallback
+            # pulses at the very moment HA takes over again.
+            await rpc.call(
+                "Script.Eval", {"id": script_id, "code": "zhcBeat();zhcReload()"}
+            )
         else:
             await rpc.call("Script.Start", {"id": script_id})
 

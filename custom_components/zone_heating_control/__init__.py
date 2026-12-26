@@ -60,7 +60,7 @@ async def async_remove_entry(
     hass: HomeAssistant, entry: ZoneHeatingConfigEntry
 ) -> None:
     store = RuntimeStore(hass, entry.entry_id)
-    recorded = (await store.load()).watchdog_macs or set()
+    recorded = (await store.load()).watchdog_macs
     await store.remove()
     ir.async_delete_issue(hass, DOMAIN, f"non_shelly_{entry.entry_id}")
     outputs: dict[str, ShellyOutput] = {}

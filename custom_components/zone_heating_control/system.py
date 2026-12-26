@@ -386,7 +386,7 @@ class SystemController:
         return sorted({output.mac for output in self.shelly_outputs.values()})
 
     def _start_watchdogs(self) -> None:
-        if self.runtime.watchdog_macs == set() and not self.settings.use_watchdog:
+        if not self.runtime.watchdog_macs and not self.settings.use_watchdog:
             return
         self.entry.async_create_task(
             self.hass, self._async_reconcile_watchdogs(), "watchdog reconcile"
@@ -398,10 +398,6 @@ class SystemController:
 
     async def _async_reconcile_watchdogs(self) -> None:
         known = self._watchdog_macs()
-        if self.runtime.watchdog_macs is None:
-            self.runtime.watchdog_macs = {
-                mac for mac in known if await self.watchdog.async_installed(mac)
-            }
         keep = set(known) if self.settings.use_watchdog else set()
         for mac in sorted(self.runtime.watchdog_macs - keep):
             if self._stopped:
@@ -454,7 +450,6 @@ class SystemController:
     async def _async_push_watchdog(self, mac: str, config: WatchdogConfig) -> None:
         ok = await self.watchdog.async_ensure(mac, config)
         if ok:
-            assert self.runtime.watchdog_macs is not None
             if mac not in self.runtime.watchdog_macs:
                 self.runtime.watchdog_macs.add(mac)
                 self._store.schedule_save(self.runtime)
