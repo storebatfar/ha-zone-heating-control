@@ -7,6 +7,7 @@ from datetime import timedelta
 from homeassistant.const import EVENT_HOMEASSISTANT_STARTED
 from homeassistant.core import CoreState
 from homeassistant.helpers import issue_registry as ir
+from homeassistant.setup import async_setup_component
 from homeassistant.util import dt as dt_util
 
 from custom_components import zone_heating_control
@@ -529,3 +530,56 @@ async def test_removing_a_watch_only_entry_sends_nothing(
     assert await hass.config_entries.async_remove(entry.entry_id)
     await hass.async_block_till_done()
     assert calls == []
+
+
+async def test_leaving_watch_only_waits_the_pump_start_delay(
+    hass, make_system, freezer
+):
+    calls = await register_switch_services(hass)
+    add_generic_switch(hass, "switch.pump")
+    _, system = await make_system(
+        [stue(hass)], runtime={"watch_only": True}, pump_switch="switch.pump"
+    )
+    await advance(hass, freezer, 60)
+    await system.async_set_watch_only(False)
+    await hass.async_block_till_done()
+    await advance(hass, freezer, 179)
+    assert calls == []
+    await advance(hass, freezer, 1)
+    assert calls == [("turn_on", "switch.pump")]
+
+
+async def test_leaving_watch_only_late_in_a_pulse_keeps_the_loop_closed(
+    hass, make_system, rpcs, freezer
+):
+    _, system = await make_system([stue(hass)], runtime={"watch_only": True})
+    await advance(hass, freezer, 600)
+    await system.async_set_watch_only(False)
+    await hass.async_block_till_done()
+    assert not system.zones["stue"].is_open
+    assert all(not call[1].get("on") for call in sent(rpcs.get(MAC, FakeShellyRpc())))
+
+
+async def test_queued_pump_command_is_dropped_in_watch_only(hass, make_system):
+    calls = await register_switch_services(hass)
+    add_generic_switch(hass, "switch.pump")
+    _, system = await make_system(
+        [stue(hass)], runtime={"watch_only": True}, pump_switch="switch.pump"
+    )
+    await system._async_drive_pump(True)
+    assert calls == []
+    await system._async_drive_pump(True, force=True)
+    assert calls == [("turn_on", "switch.pump")]
+
+
+async def test_pump_command_errors_are_logged(hass, make_system, caplog):
+    await async_setup_component(hass, "switch", {})
+    add_generic_switch(hass, "switch.pump")
+
+    async def broken(call) -> None:
+        raise ValueError("relay on fire")
+
+    hass.services.async_register("switch", "turn_on", broken)
+    _, system = await make_system([stue(hass)], pump_switch="switch.pump")
+    await system._async_drive_pump(True)
+    assert "relay on fire" in caplog.text

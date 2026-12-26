@@ -436,6 +436,10 @@ class ZoneController:
             self._unsub_close = None
         self._close_token = None
 
+    def mark_closed(self) -> None:
+        self._cancel_close()
+        self._mark_closed()
+
     def _mark_open(self, now: datetime) -> None:
         if not self.is_open:
             self.open_since = now

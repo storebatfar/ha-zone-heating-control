@@ -11,7 +11,6 @@ from typing import Any
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import STATE_OFF, STATE_ON
 from homeassistant.core import CALLBACK_TYPE, HomeAssistant, callback
-from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.event import (
@@ -138,11 +137,7 @@ class SystemController:
         self._clients: dict[str, ShellyRpc] = {}
         self._store = RuntimeStore(hass, entry.entry_id)
         self._listeners: list[Callable[[], None]] = []
-        self._pump = (
-            PumpLogic(self.settings.pump_start_delay, self.settings.pump_run_on)
-            if self.settings.pump_switch
-            else None
-        )
+        self._pump = self._new_pump()
         self._stopped = False
         self._unsub_started: CALLBACK_TYPE | None = None
         self._unsub_pump: CALLBACK_TYPE | None = None
@@ -295,11 +290,16 @@ class SystemController:
                 await zone.async_close_all()
             # A pump left running with every loop closed would run dry until the
             # user leaves watch-only, so it is stopped before control is handed over.
-            await self._async_drive_pump(False)
+            await self._async_drive_pump(False, force=True)
             self._beat_failing_since.clear()
             self.runtime.watch_only = True
             self._save_and_notify()
             return
+        # Watch-only only tracked a virtual open state; the relays were closed when
+        # it began, so the start delay and the minimum-pulse rule count from now.
+        for zone in self.zones.values():
+            zone.mark_closed()
+        self._pump = self._new_pump()
         self.runtime.watch_only = False
         await self._async_changed()
 
@@ -320,6 +320,11 @@ class SystemController:
             self._end_vacation()
         self._arm_vacation_timer()
         await self._async_changed()
+
+    def _new_pump(self) -> PumpLogic | None:
+        if not self.settings.pump_switch:
+            return None
+        return PumpLogic(self.settings.pump_start_delay, self.settings.pump_run_on)
 
     def zone_changed(self, zone: ZoneController) -> None:
         self._update_pump()
@@ -456,9 +461,9 @@ class SystemController:
         self._unsub_pump = None
         self._update_pump()
 
-    async def _async_drive_pump(self, on: bool) -> None:
+    async def _async_drive_pump(self, on: bool, force: bool = False) -> None:
         pump = self.settings.pump_switch
-        if pump is None:
+        if pump is None or (not force and (self.watch_only or self._stopped)):
             return
         state = self.hass.states.get(pump)
         if state is None or state.state == (STATE_ON if on else STATE_OFF):
@@ -470,7 +475,7 @@ class SystemController:
                 {"entity_id": pump},
                 blocking=True,
             )
-        except HomeAssistantError as err:
+        except Exception as err:  # noqa: BLE001
             _LOGGER.warning("Pump command to %s failed: %s", pump, err)
 
     def _watchdog_macs(self) -> list[str]:
