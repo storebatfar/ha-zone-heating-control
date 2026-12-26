@@ -1,0 +1,287 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Varmeanlæg",
+        "description": "Giv anlægget et navn, og vælg hvordan dine ventilmotorer virker.",
+        "data": {
+          "name": "Navn",
+          "actuator_type": "Ventiltype",
+          "has_pump": "Jeg har en cirkulationspumpe"
+        },
+        "data_description": {
+          "name": "For eksempel Gulvvarme.",
+          "actuator_type": "Se på dine ventilmotorer (de små hoveder på fordelerbjælken). De fleste er normalt lukkede.",
+          "has_pump": "Slå til, hvis en pumpe skal køre, når en sløjfe er åben."
+        }
+      },
+      "pump": {
+        "title": "Cirkulationspumpe",
+        "description": "Pumpen starter lidt efter, at den første sløjfe åbner, og kører lidt efter, at den sidste lukker.",
+        "data": {
+          "pump_switch": "Pumpekontakt",
+          "pump_start_delay": "Startforsinkelse (minutter)",
+          "pump_run_on": "Efterløb (minutter)"
+        },
+        "data_description": {
+          "pump_switch": "Kontakten der tænder og slukker pumpen.",
+          "pump_start_delay": "Hvor længe pumpen venter, efter en sløjfe er åbnet, så ventilen når at åbne.",
+          "pump_run_on": "Hvor længe pumpen kører videre, efter den sidste sløjfe er lukket."
+        }
+      },
+      "safety": {
+        "title": "Sikkerhed",
+        "description": "Hvad anlægget gør, når noget går galt.",
+        "data": {
+          "use_watchdog": "Brug Shelly-vagthund",
+          "fallback_share": "Nødvarme (%)",
+          "heartbeat_timeout": "Hjerteslag-timeout (minutter)",
+          "frost_temp": "Frostsikring (°C)"
+        },
+        "data_description": {
+          "use_watchdog": "Hvis Home Assistant holder op med at svare, holder et script på hver Shelly dens kredse delvist åbne med nødvarmeandelen, så huset holdes varmt. Det holder sig i ro, når opvarmningssæsonen er slået fra, i kun overvågning og for zoner, der er slået fra. Kræver Shelly Gen2 eller nyere.",
+          "fallback_share": "Hvor meget en zone varmer af hver cyklus, når alle dens temperaturfølere er holdt op med at melde. Det er også den andel, Shelly-vagthunden varmer med, når Home Assistant holder op med at svare.",
+          "heartbeat_timeout": "Hvor længe en Shelly venter uden at høre fra Home Assistant, før den begynder at åbne sine kredse med nødvarmeandelen.",
+          "frost_temp": "Varm en zone op til mindst denne temperatur, også uden for varmesæsonen. Lad feltet stå tomt for ingen frostsikring."
+        }
+      }
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Varmeanlæg",
+        "description": "Ændr hvordan dine ventilmotorer virker, eller om der bruges en cirkulationspumpe.",
+        "data": {
+          "actuator_type": "Ventiltype",
+          "has_pump": "Jeg har en cirkulationspumpe"
+        },
+        "data_description": {
+          "actuator_type": "Se på dine ventilmotorer (de små hoveder på fordelerbjælken). De fleste er normalt lukkede.",
+          "has_pump": "Slå til, hvis en pumpe skal køre, når en sløjfe er åben."
+        }
+      },
+      "pump": {
+        "title": "Cirkulationspumpe",
+        "description": "Pumpen starter lidt efter, at den første sløjfe åbner, og kører lidt efter, at den sidste lukker.",
+        "data": {
+          "pump_switch": "Pumpekontakt",
+          "pump_start_delay": "Startforsinkelse (minutter)",
+          "pump_run_on": "Efterløb (minutter)"
+        },
+        "data_description": {
+          "pump_switch": "Kontakten der tænder og slukker pumpen.",
+          "pump_start_delay": "Hvor længe pumpen venter, efter en sløjfe er åbnet, så ventilen når at åbne.",
+          "pump_run_on": "Hvor længe pumpen kører videre, efter den sidste sløjfe er lukket."
+        }
+      },
+      "safety": {
+        "title": "Sikkerhed",
+        "description": "Hvad anlægget gør, når noget går galt.",
+        "data": {
+          "use_watchdog": "Brug Shelly-vagthund",
+          "fallback_share": "Nødvarme (%)",
+          "heartbeat_timeout": "Hjerteslag-timeout (minutter)",
+          "frost_temp": "Frostsikring (°C)"
+        },
+        "data_description": {
+          "use_watchdog": "Hvis Home Assistant holder op med at svare, holder et script på hver Shelly dens kredse delvist åbne med nødvarmeandelen, så huset holdes varmt. Det holder sig i ro, når opvarmningssæsonen er slået fra, i kun overvågning og for zoner, der er slået fra. Kræver Shelly Gen2 eller nyere.",
+          "fallback_share": "Hvor meget en zone varmer af hver cyklus, når alle dens temperaturfølere er holdt op med at melde. Det er også den andel, Shelly-vagthunden varmer med, når Home Assistant holder op med at svare.",
+          "heartbeat_timeout": "Hvor længe en Shelly venter uden at høre fra Home Assistant, før den begynder at åbne sine kredse med nødvarmeandelen.",
+          "frost_temp": "Varm en zone op til mindst denne temperatur, også uden for varmesæsonen. Lad feltet stå tomt for ingen frostsikring."
+        }
+      }
+    },
+    "error": {
+      "pump_is_zone_relay": "Denne kontakt er allerede et relæ i en af zonerne. Vælg en anden kontakt til pumpen."
+    }
+  },
+  "config_subentries": {
+    "zone": {
+      "entry_type": "Zone",
+      "initiate_flow": {
+        "user": "Tilføj zone",
+        "reconfigure": "Rediger zone"
+      },
+      "step": {
+        "user": {
+          "title": "Tilføj zone",
+          "description": "En zone er ét rum eller område med sin egen termostat, sine egne temperaturfølere og relæer.",
+          "data": {
+            "name": "Navn",
+            "heating_type": "Varmetype",
+            "sensors": "Temperaturfølere",
+            "relays": "Relæer",
+            "min_temp": "Laveste mål (°C)",
+            "max_temp": "Højeste mål (°C)",
+            "setback_schedule": "Natsænkningsplan",
+            "setback_degrees": "Sænkning (°C)"
+          },
+          "data_description": {
+            "name": "For eksempel Stue.",
+            "heating_type": "Giver fornuftige startværdier for, hvor hurtigt zonen reagerer.",
+            "sensors": "Én eller flere. Zonen følger deres gennemsnit.",
+            "relays": "Kontakterne der åbner og lukker zonens sløjfer. Et relæ kan kun høre til én zone.",
+            "min_temp": "Måltemperaturen kan ikke sættes lavere end dette.",
+            "max_temp": "Måltemperaturen kan ikke sættes højere end dette.",
+            "setback_schedule": "Valgfri. Mens planen er tændt, holdes zonen lavere end sit mål.",
+            "setback_degrees": "Hvor mange grader lavere zonen holdes, mens planen er tændt."
+          },
+          "sections": {
+            "advanced": {
+              "name": "Avanceret",
+              "description": "Lad felterne stå tomme for at bruge de værdier, der passer til varmetypen.",
+              "data": {
+                "cycle_minutes": "Cyklustid (minutter)",
+                "min_pulse_minutes": "Korteste puls (minutter)",
+                "preheat_minutes": "Forvarmetid (minutter)",
+                "kp": "Reaktion (kp)",
+                "ki": "Tålmodighed (ki)"
+              },
+              "data_description": {
+                "cycle_minutes": "Én varmecyklus. Relæet er åbent en del af den og lukket resten.",
+                "min_pulse_minutes": "Korteste tid relæet er tændt eller slukket. Skal være under halvdelen af cyklustiden.",
+                "preheat_minutes": "Hvor længe før planen slutter, zonen begynder at varme op igen.",
+                "kp": "Procent varme pr. grad, zonen er for kold.",
+                "ki": "Procent varme der lægges til pr. grad og time, mens zonen bliver ved med at være for kold."
+              }
+            }
+          }
+        },
+        "reconfigure": {
+          "title": "Rediger zone",
+          "description": "En zone er ét rum eller område med sin egen termostat, sine egne temperaturfølere og relæer.",
+          "data": {
+            "name": "Navn",
+            "heating_type": "Varmetype",
+            "sensors": "Temperaturfølere",
+            "relays": "Relæer",
+            "min_temp": "Laveste mål (°C)",
+            "max_temp": "Højeste mål (°C)",
+            "setback_schedule": "Natsænkningsplan",
+            "setback_degrees": "Sænkning (°C)"
+          },
+          "data_description": {
+            "name": "For eksempel Stue.",
+            "heating_type": "Giver fornuftige startværdier for, hvor hurtigt zonen reagerer.",
+            "sensors": "Én eller flere. Zonen følger deres gennemsnit.",
+            "relays": "Kontakterne der åbner og lukker zonens sløjfer. Et relæ kan kun høre til én zone.",
+            "min_temp": "Måltemperaturen kan ikke sættes lavere end dette.",
+            "max_temp": "Måltemperaturen kan ikke sættes højere end dette.",
+            "setback_schedule": "Valgfri. Mens planen er tændt, holdes zonen lavere end sit mål.",
+            "setback_degrees": "Hvor mange grader lavere zonen holdes, mens planen er tændt."
+          },
+          "sections": {
+            "advanced": {
+              "name": "Avanceret",
+              "description": "Lad felterne stå tomme for at bruge de værdier, der passer til varmetypen.",
+              "data": {
+                "cycle_minutes": "Cyklustid (minutter)",
+                "min_pulse_minutes": "Korteste puls (minutter)",
+                "preheat_minutes": "Forvarmetid (minutter)",
+                "kp": "Reaktion (kp)",
+                "ki": "Tålmodighed (ki)"
+              },
+              "data_description": {
+                "cycle_minutes": "Én varmecyklus. Relæet er åbent en del af den og lukket resten.",
+                "min_pulse_minutes": "Korteste tid relæet er tændt eller slukket. Skal være under halvdelen af cyklustiden.",
+                "preheat_minutes": "Hvor længe før planen slutter, zonen begynder at varme op igen.",
+                "kp": "Procent varme pr. grad, zonen er for kold.",
+                "ki": "Procent varme der lægges til pr. grad og time, mens zonen bliver ved med at være for kold."
+              }
+            }
+          }
+        }
+      },
+      "error": {
+        "relay_in_use": "Dette relæ bruges allerede af en anden zone.",
+        "relay_is_pump": "Dette relæ er cirkulationspumpen. Vælg et andet relæ.",
+        "min_above_max": "Laveste mål skal være under højeste mål.",
+        "pulse_too_long": "Den korteste puls er for lang til cyklussen. Den skal være under halvdelen af cyklustiden (se Avanceret).",
+        "no_sensors": "Vælg mindst én temperaturføler.",
+        "no_relays": "Vælg mindst ét relæ."
+      },
+      "abort": {
+        "reconfigure_successful": "Zonen er opdateret."
+      }
+    }
+  },
+  "selector": {
+    "actuator_type": {
+      "options": {
+        "nc": "Normalt lukket (NC) – strøm på = åben",
+        "no": "Normalt åben (NO) – strøm på = lukket"
+      }
+    },
+    "heating_type": {
+      "options": {
+        "floor_concrete": "Gulvvarme i beton (langsom)",
+        "floor_light": "Gulvvarme, let opbygning (træ eller strøer)",
+        "radiator": "Radiatorer",
+        "electric": "Elvarme"
+      }
+    }
+  },
+  "entity": {
+    "binary_sensor": {
+      "problem": {
+        "name": "Problem"
+      }
+    },
+    "datetime": {
+      "vacation_return": {
+        "name": "Ferie slutter"
+      }
+    },
+    "number": {
+      "vacation_target": {
+        "name": "Ferietemperatur"
+      }
+    },
+    "sensor": {
+      "share": {
+        "name": "Andel"
+      }
+    },
+    "switch": {
+      "heating_season": {
+        "name": "Opvarmning"
+      },
+      "vacation": {
+        "name": "Ferie"
+      },
+      "watch_only": {
+        "name": "Kun overvågning"
+      }
+    }
+  },
+  "issues": {
+    "non_shelly": {
+      "title": "Nogle relæer er ikke Shelly Gen2+-udgange",
+      "description": "Disse relæer styres med almindelige kontaktkald: {relays}. Hvis Home Assistant stopper, bliver en åben kreds stående åben, for kun en Shelly Gen2+ slutter selv sin puls og kører vagthundescriptet. Brug Shelly Gen2+-relæer, hvor du kan."
+    },
+    "watchdog_failed": {
+      "title": "Shelly-vagthunden virker ikke",
+      "description": "Vagthundescriptet på en Shelly kunne ikke sættes op eller er holdt op med at svare, så dens kredse har ingen sikkerhedsnet, hvis Home Assistant holder op med at svare. Enheden svarede: {error}. Tjek at Shellyen er online og har en ledig scriptplads. Integrationen prøver igen hvert minut og fjerner denne besked, når scriptet virker igen."
+    },
+    "shelly_output_config": {
+      "title": "Et Shelly-output starter ikke sikkert efter strømsvigt",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "Skal Shellyens outputindstillinger ændres?",
+            "description": "På Shellyen på {device} starter output {channels} ikke slukket, når Shellyen får strøm igen, eller har sin egen til/fra-timer. Efter et strømsvigt kan en kreds så blive stående åben uden en timer, der lukker den, eller Shellyen kan skifte af sig selv mod varmeplanen.\n\nDette ændrer indstillinger på Shellyen på {device}. For output {channels} sættes tilstanden ved strøm på til slukket, og Shellyens egne auto-til- og auto-fra-timere slås fra. Så starter outputtet slukket efter et strømsvigt i stedet for i sin sidste tilstand, og Shellyens timere kæmper ikke imod varmecyklussen. Intet andet på enheden ændres."
+          }
+        },
+        "abort": {
+          "entry_gone": "Varmesystemet kører ikke, så der blev ikke ændret noget. Prøv igen, når det er startet.",
+          "fix_failed": "Shellyen kunne ikke opdateres, så intet blev rettet. Tjek at den er online, og prøv igen."
+        }
+      }
+    },
+    "watchdog_leftover": {
+      "title": "En Shelly har stadig vagthundescriptet",
+      "description": "Varmesystemet blev fjernet, men vagthundescriptet kunne ikke slettes fra Shellyen på {device}. Bliver det liggende, kan det selv begynde at åbne Shellyens udgange. Åbn Shellyens webside, gå til Scripts, og slet scriptet med navnet {script}. Du kan ignorere denne besked bagefter."
+    }
+  }
+}

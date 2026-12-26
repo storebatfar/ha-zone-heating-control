@@ -1,0 +1,67 @@
+from datetime import UTC, datetime, timedelta
+
+from custom_components.zone_heating_control.pump import PumpLogic
+
+T0 = datetime(2026, 12, 26, 12, 0, tzinfo=UTC)
+
+
+def P() -> PumpLogic:
+    return PumpLogic(timedelta(minutes=3), timedelta(minutes=5))
+
+
+def at(minutes: int) -> datetime:
+    return T0 + timedelta(minutes=minutes)
+
+
+def test_waits_for_start_delay():
+    p = P()
+    assert p.desired(T0, at(2)) is False
+    assert p.desired(T0, at(3)) is True
+
+
+def test_runs_on_after_last_loop_closes():
+    p = P()
+    assert p.desired(T0, at(4)) is True
+    assert p.desired(None, at(10)) is True
+    assert p.desired(None, at(14)) is True
+    assert p.desired(None, at(15)) is False
+
+
+def test_long_open_period_still_runs_on():
+    p = P()
+    assert p.desired(T0, at(3)) is True
+    assert p.desired(None, at(60)) is True
+    assert p.desired(None, at(65)) is False
+
+
+def test_reopen_during_run_on_keeps_running():
+    p = P()
+    assert p.desired(T0, at(3)) is True
+    assert p.desired(None, at(5)) is True
+    assert p.desired(at(6), at(6)) is True
+    assert p.desired(None, at(10)) is True
+    assert p.desired(None, at(14)) is True
+    assert p.desired(None, at(15)) is False
+
+
+def test_never_started_pump_has_no_run_on():
+    p = P()
+    assert p.desired(T0, at(1)) is False
+    assert p.desired(None, at(2)) is False
+    assert p.desired(None, at(60)) is False
+    assert p.next_check(None, at(60)) is None
+
+
+def test_next_check_points_at_start_delay_and_run_on_end():
+    p = P()
+    assert p.next_check(None, T0) is None
+    assert p.desired(T0, at(1)) is False
+    assert p.next_check(T0, at(1)) == at(3)
+    assert p.desired(T0, at(3)) is True
+    assert p.next_check(T0, at(3)) is None
+    assert p.desired(None, at(4)) is True
+    assert p.next_check(None, at(4)) == at(9)
+    assert p.desired(None, at(8)) is True
+    assert p.next_check(None, at(8)) == at(9)
+    assert p.desired(None, at(9)) is False
+    assert p.next_check(None, at(9)) is None
