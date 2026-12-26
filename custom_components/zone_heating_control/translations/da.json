@@ -40,7 +40,7 @@
         },
         "data_description": {
           "use_watchdog": "Hvis Home Assistant holder op med at svare, holder et script på hver Shelly dens kredse delvist åbne med nødvarmeandelen, så huset holdes varmt. Det holder sig i ro, når opvarmningssæsonen er slået fra, i kun overvågning og for zoner, der er slået fra. Kræver Shelly Gen2 eller nyere.",
-          "fallback_share": "Hvor meget en zone varmer af hver cyklus, når alle dens temperaturfølere er holdt op med at melde.",
+          "fallback_share": "Hvor meget en zone varmer af hver cyklus, når alle dens temperaturfølere er holdt op med at melde. Det er også den andel, Shelly-vagthunden varmer med, når Home Assistant holder op med at svare.",
           "heartbeat_timeout": "Hvor længe en Shelly venter uden at høre fra Home Assistant, før den begynder at åbne sine kredse med nødvarmeandelen.",
           "frost_temp": "Varm en zone op til mindst denne temperatur, også uden for varmesæsonen. Lad feltet stå tomt for ingen frostsikring."
         }
@@ -86,11 +86,14 @@
         },
         "data_description": {
           "use_watchdog": "Hvis Home Assistant holder op med at svare, holder et script på hver Shelly dens kredse delvist åbne med nødvarmeandelen, så huset holdes varmt. Det holder sig i ro, når opvarmningssæsonen er slået fra, i kun overvågning og for zoner, der er slået fra. Kræver Shelly Gen2 eller nyere.",
-          "fallback_share": "Hvor meget en zone varmer af hver cyklus, når alle dens temperaturfølere er holdt op med at melde.",
+          "fallback_share": "Hvor meget en zone varmer af hver cyklus, når alle dens temperaturfølere er holdt op med at melde. Det er også den andel, Shelly-vagthunden varmer med, når Home Assistant holder op med at svare.",
           "heartbeat_timeout": "Hvor længe en Shelly venter uden at høre fra Home Assistant, før den begynder at åbne sine kredse med nødvarmeandelen.",
           "frost_temp": "Varm en zone op til mindst denne temperatur, også uden for varmesæsonen. Lad feltet stå tomt for ingen frostsikring."
         }
       }
+    },
+    "error": {
+      "pump_is_zone_relay": "Denne kontakt er allerede et relæ i en af zonerne. Vælg en anden kontakt til pumpen."
     }
   },
   "config_subentries": {

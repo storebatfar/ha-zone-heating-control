@@ -161,8 +161,10 @@ class ZoneController:
         self.runtime.hvac_on = on
         await self.async_recalculate()
 
-    async def async_recalculate(self) -> None:
+    async def async_recalculate(self, only_if_running: bool = False) -> None:
         async with self._lock:
+            if only_if_running and not self._running:
+                return
             now = dt_util.utcnow()
             self._evaluate(now, 0.0, persist=False)
             if self._cycle_start is not None:
@@ -250,7 +252,10 @@ class ZoneController:
 
     @callback
     def _schedule_changed(self, _event: Event) -> None:
-        self._hass.async_create_task(self.async_recalculate())
+        self._hass.async_create_task(self._async_recalculate_if_running())
+
+    async def _async_recalculate_if_running(self) -> None:
+        await self.async_recalculate(only_if_running=True)
 
     def _evaluate(self, now: datetime, dt_hours: float, *, persist: bool) -> None:
         temp = self.current_temperature
@@ -350,7 +355,7 @@ class ZoneController:
             if self._cycle_start is None:
                 self._hass.async_create_task(self._run_cycle(only_if_idle=True))
             elif "sensor" in self.problems:
-                self._hass.async_create_task(self.async_recalculate())
+                self._hass.async_create_task(self._async_recalculate_if_running())
         for cb in list(self._listeners):
             cb()
 

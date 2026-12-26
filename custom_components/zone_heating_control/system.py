@@ -327,6 +327,8 @@ class SystemController:
         return PumpLogic(self.settings.pump_start_delay, self.settings.pump_run_on)
 
     def zone_changed(self, zone: ZoneController) -> None:
+        if self._stopped:
+            return
         self._update_pump()
         self._save_and_notify()
 

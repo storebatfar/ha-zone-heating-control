@@ -392,3 +392,23 @@ async def test_recalculation_reopens_closed_relays_when_enough_time_remains(
     await zone.async_set_target(30.0)
     assert relay.calls[-1] == ("open", 1800 + 60 - 1400)
     assert zone.is_open
+
+
+async def test_queued_schedule_and_sensor_work_is_dropped_after_stop(hass):
+    hass.states.async_set(
+        "schedule.night",
+        "on",
+        {"next_event": dt_util.utcnow() + timedelta(hours=10)},
+    )
+    zone, relay, host = await make_zone(hass, schedule="schedule.night")
+    relay.calls.clear()
+    changed = host.changed
+    zone._set_problem("sensor", [])
+    await zone._lock.acquire()
+    zone._schedule_changed(None)
+    zone._sensor_changed(None)
+    await zone.async_stop()
+    zone._lock.release()
+    await hass.async_block_till_done()
+    assert host.changed == changed
+    assert relay.calls == []

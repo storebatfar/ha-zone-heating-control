@@ -481,3 +481,26 @@ async def test_every_form_field_has_a_label_and_description(hass):
         entry = make_entry(hass, [zone_data(subentry_id="z")], entry_id=f"e_{source}")
         flow = await start_zone_flow(hass, entry, source, "z")
         check(strings["config_subentries"]["zone"]["step"][step], flow["data_schema"])
+
+
+async def test_options_flow_rejects_a_pump_that_is_a_zone_relay(hass):
+    entry = make_entry(hass, [zone_data(relays=("switch.r1",))])
+    with patch(
+        "custom_components.zone_heating_control.async_setup_entry", return_value=True
+    ):
+        result = await hass.config_entries.options.async_init(entry.entry_id)
+        result = await hass.config_entries.options.async_configure(
+            result["flow_id"], {CONF_ACTUATOR: "nc", "has_pump": True}
+        )
+        result = await hass.config_entries.options.async_configure(
+            result["flow_id"],
+            {CONF_PUMP: "switch.r1", CONF_PUMP_START_DELAY: 3, CONF_PUMP_RUN_ON: 5},
+        )
+        assert result["step_id"] == "pump"
+        assert result["errors"] == {CONF_PUMP: "pump_is_zone_relay"}
+
+        result = await hass.config_entries.options.async_configure(
+            result["flow_id"],
+            {CONF_PUMP: "switch.pump", CONF_PUMP_START_DELAY: 3, CONF_PUMP_RUN_ON: 5},
+        )
+        assert result["step_id"] == "safety"

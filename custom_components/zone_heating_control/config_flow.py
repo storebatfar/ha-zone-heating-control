@@ -92,6 +92,9 @@ class _SystemSteps:
     def _initial(self) -> Mapping[str, Any]:
         raise NotImplementedError
 
+    def _zone_relays(self) -> set[str]:
+        return set()
+
     def _begin(self) -> None:
         initial = self._initial()
         self._data = {key: initial.get(key) for key in SYSTEM_KEYS}
@@ -163,11 +166,15 @@ class _SystemSteps:
         return await self.async_step_safety()
 
     async def async_step_pump(self, user_input: dict[str, Any] | None = None) -> Any:
+        errors: dict[str, str] = {}
         if user_input is not None:
             self._data.update(user_input)
-            return await self.async_step_safety()
+            if user_input[CONF_PUMP] in self._zone_relays():
+                errors[CONF_PUMP] = "pump_is_zone_relay"
+            else:
+                return await self.async_step_safety()
         return self.async_show_form(  # type: ignore[attr-defined]
-            step_id="pump", data_schema=self._pump_schema()
+            step_id="pump", data_schema=self._pump_schema(), errors=errors
         )
 
     async def async_step_safety(self, user_input: dict[str, Any] | None = None) -> Any:
@@ -235,6 +242,14 @@ class ZoneHeatingOptionsFlow(_SystemSteps, OptionsFlow):
             **self.config_entry.options,
         }
         return {**merged, CONF_HAS_PUMP: merged[CONF_PUMP] is not None}
+
+    def _zone_relays(self) -> set[str]:
+        return {
+            relay
+            for sub in self.config_entry.subentries.values()
+            if sub.subentry_type == SUBENTRY_ZONE
+            for relay in sub.data[CONF_RELAYS]
+        }
 
     async def async_step_init(self, user_input: dict[str, Any] | None = None) -> Any:
         if user_input is not None:

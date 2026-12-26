@@ -21,6 +21,7 @@ from .common import (
     FakeShellyRpc,
     add_generic_switch,
     add_shelly_switch,
+    make_entry,
     register_switch_services,
     set_temp,
     zone_data,
@@ -583,3 +584,18 @@ async def test_pump_command_errors_are_logged(hass, make_system, caplog):
     _, system = await make_system([stue(hass)], pump_switch="switch.pump")
     await system._async_drive_pump(True)
     assert "relay on fire" in caplog.text
+
+
+async def test_failed_platform_setup_shuts_the_controller_down(
+    hass, make_system, monkeypatch, freezer
+):
+    async def broken(entry, platforms) -> None:
+        raise RuntimeError("platform exploded")
+
+    monkeypatch.setattr(hass.config_entries, "async_forward_entry_setups", broken)
+    entry = make_entry(hass, [stue(hass)], use_watchdog=False)
+    assert not await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    system = entry.runtime_data
+    assert system._stopped
+    assert not system.zones["stue"]._running
