@@ -90,21 +90,26 @@ async def make_zone(
     relays: int = 1,
     start: bool = True,
     sensors: tuple[str, ...] = ("sensor.t",),
+    power_sensors: dict[str, str | None] | None = None,
 ):
     set_temp(hass, "sensor.t", temp)
     host = FakeHost(watch_only)
     fakes = [FakeRelay(hass, f"switch.r{i}", shelly) for i in range(relays)]
     runtime = ZoneRuntime(target=target)
     zone = ZoneController(
-        hass, host, make_config(schedule, relays, sensors), runtime, fakes
+        hass,
+        host,
+        make_config(schedule, relays, sensors),
+        runtime,
+        fakes,
+        power_sensors,
     )
-    zone.host = host
     if start:
         await zone.async_start()
         await hass.async_block_till_done()
     if relays == 1:
-        return zone, fakes[0]
-    return zone, fakes
+        return zone, fakes[0], host
+    return zone, fakes, host
 
 
 async def advance(hass: HomeAssistant, freezer, seconds: float) -> None:
@@ -113,8 +118,12 @@ async def advance(hass: HomeAssistant, freezer, seconds: float) -> None:
     await hass.async_block_till_done()
 
 
+async def run_to_next_cycle(hass: HomeAssistant, freezer, cycle_s: int = 1800) -> None:
+    await advance(hass, freezer, cycle_s)
+
+
 async def test_first_cycle_opens_for_proportional_share(hass, freezer):
-    zone, relay = await make_zone(hass)
+    zone, relay, _ = await make_zone(hass)
     assert relay.calls == [("open", 720)]
     assert zone.share == 40.0
     assert zone.is_open and zone.open_since is not None
@@ -124,7 +133,7 @@ async def test_first_cycle_opens_for_proportional_share(hass, freezer):
 
 
 async def test_next_cycle_starts_after_cycle_length(hass, freezer):
-    zone, relay = await make_zone(hass)
+    zone, relay, _ = await make_zone(hass)
     await advance(hass, freezer, 720)
     await advance(hass, freezer, 1080)
     assert relay.calls == [("open", 720), ("close",), ("open", 756)]
@@ -132,7 +141,7 @@ async def test_next_cycle_starts_after_cycle_length(hass, freezer):
 
 
 async def test_full_share_sends_cycle_plus_margin_and_no_close(hass, freezer):
-    zone, relay = await make_zone(hass, temp=17.0)
+    zone, relay, _ = await make_zone(hass, temp=17.0)
     assert relay.calls == [("open", 1860)]
     await advance(hass, freezer, 1700)
     assert relay.calls == [("open", 1860)]
@@ -140,27 +149,27 @@ async def test_full_share_sends_cycle_plus_margin_and_no_close(hass, freezer):
 
 
 async def test_zero_share_closes_relays(hass):
-    zone, relay = await make_zone(hass, temp=22.0)
+    zone, relay, _ = await make_zone(hass, temp=22.0)
     assert relay.calls == [("close",)]
     assert zone.share == 0.0 and not zone.is_open
 
 
 async def test_all_relays_open_together(hass, freezer):
-    _, relays = await make_zone(hass, relays=2)
+    _, relays, _ = await make_zone(hass, relays=2)
     assert [r.calls for r in relays] == [[("open", 720)], [("open", 720)]]
     await advance(hass, freezer, 720)
     assert [r.calls[-1] for r in relays] == [("close",), ("close",)]
 
 
 async def test_partial_pulse_close_is_scheduled_for_shelly_relays_too(hass, freezer):
-    _, relay = await make_zone(hass, shelly=True)
+    _, relay, _ = await make_zone(hass, shelly=True)
     assert relay.calls == [("open", 720)]
     await advance(hass, freezer, 720)
     assert relay.calls[-1] == ("close",)
 
 
 async def test_watch_only_computes_but_sends_nothing(hass, freezer):
-    zone, relay = await make_zone(hass, watch_only=True)
+    zone, relay, _ = await make_zone(hass, watch_only=True)
     assert relay.calls == [] and zone.share == 40.0 and zone.is_open
     await advance(hass, freezer, 720)
     assert relay.calls == []
@@ -168,7 +177,7 @@ async def test_watch_only_computes_but_sends_nothing(hass, freezer):
 
 
 async def test_raising_target_mid_pulse_extends_it(hass, freezer):
-    zone, relay = await make_zone(hass)
+    zone, relay, _ = await make_zone(hass)
     freezer.tick(300)
     await zone.async_set_target(22.0)
     assert relay.calls[-1] == ("open", 1140)
@@ -179,7 +188,7 @@ async def test_raising_target_mid_pulse_extends_it(hass, freezer):
 
 
 async def test_raising_target_to_full_mid_cycle_has_no_close(hass, freezer):
-    zone, relay = await make_zone(hass)
+    zone, relay, _ = await make_zone(hass)
     freezer.tick(300)
     await zone.async_set_target(30.0)
     assert relay.calls[-1] == ("open", 1860 - 300)
@@ -188,7 +197,7 @@ async def test_raising_target_to_full_mid_cycle_has_no_close(hass, freezer):
 
 
 async def test_lowering_target_past_elapsed_closes_now(hass, freezer):
-    zone, relay = await make_zone(hass)
+    zone, relay, _ = await make_zone(hass)
     freezer.tick(600)
     await zone.async_set_target(20.5)
     assert zone.share == 20.0
@@ -200,7 +209,7 @@ async def test_lowering_target_past_elapsed_closes_now(hass, freezer):
 
 
 async def test_lowering_target_shortens_the_pulse(hass, freezer):
-    zone, relay = await make_zone(hass)
+    zone, relay, _ = await make_zone(hass)
     freezer.tick(60)
     await zone.async_set_target(20.75)
     assert zone.share == 30.0
@@ -211,7 +220,7 @@ async def test_lowering_target_shortens_the_pulse(hass, freezer):
 
 
 async def test_zone_off_closes_and_freezes_integral(hass, freezer):
-    zone, relay = await make_zone(hass)
+    zone, relay, _ = await make_zone(hass)
     await advance(hass, freezer, 720)
     await advance(hass, freezer, 1080)
     assert zone.runtime.integral == 2.0
@@ -225,7 +234,7 @@ async def test_zone_off_closes_and_freezes_integral(hass, freezer):
 
 
 async def test_zone_back_on_resumes_from_frozen_integral(hass, freezer):
-    zone, _ = await make_zone(hass)
+    zone, _, _ = await make_zone(hass)
     await advance(hass, freezer, 720)
     await advance(hass, freezer, 1080)
     await zone.async_set_hvac_on(False)
@@ -240,7 +249,7 @@ async def test_setback_schedule_lowers_target_and_recalculates_on_change(hass, f
         "on",
         {"next_event": dt_util.utcnow() + timedelta(hours=10)},
     )
-    zone, relay = await make_zone(hass, schedule="schedule.night")
+    zone, relay, _ = await make_zone(hass, schedule="schedule.night")
     assert zone.result.mode is Mode.SETBACK
     assert zone.result.target == 19.0
     assert relay.calls == [("close",)]
@@ -261,24 +270,24 @@ async def test_schedule_ending_within_preheat_lead_uses_full_target(hass):
         "on",
         {"next_event": dt_util.utcnow() + timedelta(hours=1)},
     )
-    zone, _ = await make_zone(hass, schedule="schedule.night")
+    zone, _, _ = await make_zone(hass, schedule="schedule.night")
     assert zone.result.mode is Mode.PREHEAT
     assert zone.result.target == 21.0
 
 
 async def test_missing_schedule_entity_means_normal_target(hass):
-    zone, _ = await make_zone(hass, schedule="schedule.gone")
+    zone, _, _ = await make_zone(hass, schedule="schedule.gone")
     assert zone.result.mode is Mode.NORMAL
 
 
 async def test_unavailable_schedule_entity_means_normal_target(hass):
     hass.states.async_set("schedule.night", "unavailable")
-    zone, _ = await make_zone(hass, schedule="schedule.night")
+    zone, _, _ = await make_zone(hass, schedule="schedule.night")
     assert zone.result.mode is Mode.NORMAL
 
 
 async def test_integral_is_written_to_runtime_each_cycle(hass, freezer):
-    zone, _ = await make_zone(hass)
+    zone, _, _ = await make_zone(hass)
     assert zone.runtime.integral == 0.0
     assert zone.runtime.integral_at == dt_util.utcnow()
     await advance(hass, freezer, 720)
@@ -290,13 +299,13 @@ async def test_integral_is_written_to_runtime_each_cycle(hass, freezer):
 
 
 async def test_dt_is_capped_at_two_cycles(hass, freezer):
-    zone, _ = await make_zone(hass)
+    zone, _, _ = await make_zone(hass)
     await advance(hass, freezer, 36000)
     assert zone.runtime.integral == 4.0 * 1.0 * (2 * 1800 / 3600)
 
 
 async def test_target_is_clamped_to_min_max(hass):
-    zone, _ = await make_zone(hass)
+    zone, _, _ = await make_zone(hass)
     await zone.async_set_target(50.0)
     assert zone.runtime.target == 30.0
     await zone.async_set_target(1.0)
@@ -304,12 +313,12 @@ async def test_target_is_clamped_to_min_max(hass):
 
 
 async def test_host_and_listeners_are_notified(hass, freezer):
-    zone, _ = await make_zone(hass)
+    zone, _, host = await make_zone(hass)
     seen = []
     remove = zone.add_listener(lambda: seen.append(1))
-    before = zone.host.changed
+    before = host.changed
     await zone.async_set_target(21.5)
-    assert zone.host.changed == before + 1
+    assert host.changed == before + 1
     assert seen == [1]
     remove()
     await zone.async_set_target(22.0)
@@ -317,7 +326,7 @@ async def test_host_and_listeners_are_notified(hass, freezer):
 
 
 async def test_close_all_sends_close_even_in_watch_only(hass):
-    zone, relay = await make_zone(hass, watch_only=True)
+    zone, relay, _ = await make_zone(hass, watch_only=True)
     assert zone.is_open
     await zone.async_close_all()
     assert relay.calls == [("close",)]
@@ -325,39 +334,61 @@ async def test_close_all_sends_close_even_in_watch_only(hass):
 
 
 async def test_stop_cancels_timers_and_sends_nothing(hass, freezer):
-    zone, relay = await make_zone(hass)
+    zone, relay, _ = await make_zone(hass)
     await zone.async_stop()
     await advance(hass, freezer, 3600)
     assert relay.calls == [("open", 720)]
 
 
 async def test_start_with_delay_waits(hass, freezer):
-    zone, relay = await make_zone(hass, start=False)
+    zone, relay, _ = await make_zone(hass, start=False)
     await zone.async_start(delay_s=40)
     assert relay.calls == []
     await advance(hass, freezer, 40)
     assert relay.calls == [("open", 720)]
 
 
-async def test_no_numeric_sensor_gives_zero_share(hass):
-    zone, relay = await make_zone(hass)
+async def test_brief_sensor_dropout_holds_the_share(hass):
+    zone, relay, _ = await make_zone(hass)
     hass.states.async_set("sensor.t", "unavailable")
     await zone.async_recalculate()
     assert zone.current_temperature is None
-    assert zone.share == 0.0
-    assert relay.calls[-1] == ("close",)
+    assert zone.share == 40.0
+    assert ("close",) not in relay.calls
+    assert zone.is_open
 
 
 async def test_temperature_averages_numeric_sensors(hass):
     hass.states.async_set("sensor.t2", "22")
     hass.states.async_set("sensor.bad", "unknown")
-    zone, _ = await make_zone(
+    zone, _, _ = await make_zone(
         hass, sensors=("sensor.t", "sensor.t2", "sensor.bad"), start=False
     )
     assert zone.current_temperature == 21.0
 
 
 async def test_fahrenheit_sensor_is_converted(hass):
-    zone, _ = await make_zone(hass, start=False)
+    zone, _, _ = await make_zone(hass, start=False)
     set_temp(hass, "sensor.t", 68.0, unit="°F")
     assert zone.current_temperature == 20.0
+
+
+async def test_recalculation_keeps_closed_relays_closed_when_reopen_is_too_short(
+    hass, freezer
+):
+    zone, relay, _ = await make_zone(hass, temp=22.0)
+    freezer.tick(1600)
+    await zone.async_set_target(30.0)
+    assert zone.share == 100.0
+    assert relay.calls == [("close",)]
+    assert not zone.is_open
+
+
+async def test_recalculation_reopens_closed_relays_when_enough_time_remains(
+    hass, freezer
+):
+    zone, relay, _ = await make_zone(hass, temp=22.0)
+    freezer.tick(1400)
+    await zone.async_set_target(30.0)
+    assert relay.calls[-1] == ("open", 1800 + 60 - 1400)
+    assert zone.is_open

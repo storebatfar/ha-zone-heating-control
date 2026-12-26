@@ -21,11 +21,17 @@ from homeassistant.helpers.event import (
     async_call_later,
     async_track_point_in_utc_time,
     async_track_state_change_event,
+    async_track_time_interval,
 )
 from homeassistant.util import dt as dt_util
 from homeassistant.util.unit_conversion import TemperatureConverter
 
-from .const import SHELLY_FULL_PULSE_MARGIN_S
+from .const import (
+    DEAD_HEAD_AFTER,
+    DEAD_HEAD_WATTS,
+    SENSOR_LOSS_AFTER,
+    SHELLY_FULL_PULSE_MARGIN_S,
+)
 from .control import compute_share, open_seconds
 from .relays import Relay
 from .storage import ZoneRuntime
@@ -54,12 +60,14 @@ class ZoneController:
         config: ZoneConfig,
         runtime: ZoneRuntime,
         relays: list[Relay],
+        power_sensors: dict[str, str | None] | None = None,
     ) -> None:
         self._hass = hass
         self._host = host
         self._config = config
         self.runtime = runtime
         self._relays = relays
+        self._power_sensors = power_sensors or {}
 
         self.result = TargetResult(None, Mode.OFF, False)
         self.share = 0.0
@@ -77,6 +85,12 @@ class ZoneController:
         self._unsub_close: CALLBACK_TYPE | None = None
         self._unsub_start: CALLBACK_TYPE | None = None
         self._unsub_schedule: CALLBACK_TYPE | None = None
+        self._unsub_loss: CALLBACK_TYPE | None = None
+        self._unsubs: list[CALLBACK_TYPE] = []
+        self._started_at: datetime | None = None
+        self._last_valid: datetime | None = None
+        self._reading_ok = False
+        self._had_reading = False
         self._listeners: list[Callable[[], None]] = []
 
     @property
@@ -91,6 +105,10 @@ class ZoneController:
             if (value := self._read_temperature(entity_id)) is not None
         ]
         return sum(values) / len(values) if values else None
+
+    @property
+    def waiting_for_readings(self) -> bool:
+        return self._running and not self._had_reading and "sensor" not in self.problems
 
     def add_listener(self, cb: Callable[[], None]) -> Callable[[], None]:
         self._listeners.append(cb)
@@ -112,16 +130,25 @@ class ZoneController:
                 self._hass, delay_s, self._start_after_delay
             )
             return
-        await self._run_cycle()
+        await self._begin()
 
     async def async_stop(self) -> None:
         self._running = False
         self._cycle_start = None
-        for name in ("_unsub_cycle", "_unsub_close", "_unsub_start", "_unsub_schedule"):
+        for name in (
+            "_unsub_cycle",
+            "_unsub_close",
+            "_unsub_start",
+            "_unsub_schedule",
+            "_unsub_loss",
+        ):
             unsub = getattr(self, name)
             if unsub is not None:
                 unsub()
                 setattr(self, name, None)
+        for unsub in self._unsubs:
+            unsub()
+        self._unsubs.clear()
         self._close_token = None
 
     async def async_set_target(self, value: float) -> None:
@@ -140,7 +167,10 @@ class ZoneController:
             self._evaluate(now, 0.0, persist=False)
             if self._cycle_start is not None:
                 elapsed = (now - self._cycle_start).total_seconds()
-                await self._drive(self._open_s(), elapsed, now)
+                open_s = self._open_s()
+                reopening = elapsed < open_s < elapsed + self._config.min_pulse_s
+                if not (reopening and not self.is_open):
+                    await self._drive(open_s, elapsed, now)
         self._notify()
 
     async def async_close_all(self) -> None:
@@ -152,11 +182,47 @@ class ZoneController:
 
     async def _start_after_delay(self, _now: datetime) -> None:
         self._unsub_start = None
-        await self._run_cycle()
+        await self._begin()
 
-    async def _run_cycle(self, _now: datetime | None = None) -> None:
+    async def _begin(self) -> None:
+        now = dt_util.utcnow()
+        self._started_at = now
+        self._unsubs.append(
+            async_track_state_change_event(
+                self._hass, list(self._config.sensors), self._sensor_changed
+            )
+        )
+        watched = [*(r.entity_id for r in self._relays)]
+        watched += [p for p in self._power_sensors.values() if p]
+        self._unsubs.append(
+            async_track_state_change_event(self._hass, watched, self._health_event)
+        )
+        self._unsubs.append(
+            async_track_time_interval(
+                self._hass, self._health_tick, timedelta(seconds=30)
+            )
+        )
+        self._check_health(now)
+
+        temp = self.current_temperature
+        self._note_reading(now, temp)
+        if temp is not None:
+            await self._run_cycle()
+            return
+        async with self._lock:
+            self._evaluate(now, 0.0, persist=False)
+            self._mark_closed()
+            await self._send(lambda relay: relay.close())
+            self._arm_loss_timer()
+        self._notify()
+
+    async def _run_cycle(
+        self, _now: datetime | None = None, *, only_if_idle: bool = False
+    ) -> None:
         async with self._lock:
             if not self._running:
+                return
+            if only_if_idle and self._cycle_start is not None:
                 return
             now = dt_util.utcnow()
             self._cycle_start = now
@@ -188,6 +254,7 @@ class ZoneController:
 
     def _evaluate(self, now: datetime, dt_hours: float, *, persist: bool) -> None:
         temp = self.current_temperature
+        self._note_reading(now, temp)
         schedule_on, next_event = self._read_schedule()
         result = effective_target(
             TargetInputs(
@@ -205,9 +272,18 @@ class ZoneController:
         )
         self.result = result
         self._frost_latched = result.frost_latched
-        if result.target is None or temp is None:
+        if result.target is None:
             self.share = 0.0
+            self._set_problem("sensor", None)
             return
+        if temp is None:
+            if self._sensor_lost(now):
+                self.share = self._host.fallback_share
+                self._set_problem("sensor", [])
+            elif not self._had_reading:
+                self.share = 0.0
+            return
+        self._set_problem("sensor", None)
         share, integral = compute_share(
             result.target - temp, self.runtime.integral, self._config.gains, dt_hours
         )
@@ -215,6 +291,106 @@ class ZoneController:
         if persist:
             self.runtime.integral = integral
             self.runtime.integral_at = now
+
+    def _note_reading(self, now: datetime, temp: float | None) -> None:
+        if temp is not None:
+            self._had_reading = True
+            self._last_valid = now
+            self._reading_ok = True
+        elif self._reading_ok:
+            self._last_valid = now
+            self._reading_ok = False
+            self._arm_loss_timer()
+
+    def _loss_reference(self) -> datetime | None:
+        return self._last_valid or self._started_at
+
+    def _sensor_lost(self, now: datetime) -> bool:
+        reference = self._loss_reference()
+        return reference is not None and now - reference >= SENSOR_LOSS_AFTER
+
+    def _arm_loss_timer(self) -> None:
+        self._cancel_loss_timer()
+        reference = self._loss_reference()
+        if reference is None or not self._running:
+            return
+        self._unsub_loss = async_track_point_in_utc_time(
+            self._hass, self._loss_due, reference + SENSOR_LOSS_AFTER
+        )
+
+    def _cancel_loss_timer(self) -> None:
+        if self._unsub_loss is not None:
+            self._unsub_loss()
+            self._unsub_loss = None
+
+    async def _loss_due(self, _now: datetime) -> None:
+        self._unsub_loss = None
+        if self.current_temperature is not None:
+            return
+        if self._cycle_start is None:
+            await self._run_cycle(only_if_idle=True)
+        else:
+            await self.async_recalculate()
+
+    def _set_problem(self, key: str, value: list[str] | None) -> bool:
+        if self.problems.get(key) == value:
+            return False
+        if value is None:
+            self.problems.pop(key, None)
+        else:
+            self.problems[key] = value
+        return True
+
+    @callback
+    def _sensor_changed(self, _event: Event) -> None:
+        temp = self.current_temperature
+        self._note_reading(dt_util.utcnow(), temp)
+        if temp is not None:
+            self._cancel_loss_timer()
+            if self._cycle_start is None:
+                self._hass.async_create_task(self._run_cycle(only_if_idle=True))
+            elif "sensor" in self.problems:
+                self._hass.async_create_task(self.async_recalculate())
+        for cb in list(self._listeners):
+            cb()
+
+    @callback
+    def _health_event(self, _event: Event) -> None:
+        if self._check_health(dt_util.utcnow()):
+            self._notify()
+
+    @callback
+    def _health_tick(self, _now: datetime) -> None:
+        if self._check_health(dt_util.utcnow()):
+            self._notify()
+
+    def _check_health(self, now: datetime) -> bool:
+        unavailable = [r.entity_id for r in self._relays if r.state() is None]
+        changed = self._set_problem("relay", unavailable or None)
+        changed |= self._set_problem("actuator", self._dead_actuators(now) or None)
+        return changed
+
+    def _dead_actuators(self, now: datetime) -> list[str]:
+        if self._host.watch_only:
+            return []
+        dead = []
+        for relay in self._relays:
+            power_id = self._power_sensors.get(relay.entity_id)
+            if not power_id or relay.state() != STATE_ON:
+                continue
+            relay_state = self._hass.states.get(relay.entity_id)
+            power_state = self._hass.states.get(power_id)
+            if relay_state is None or power_state is None:
+                continue
+            if now - relay_state.last_changed < DEAD_HEAD_AFTER:
+                continue
+            try:
+                watts = float(power_state.state)
+            except ValueError:
+                continue
+            if math.isfinite(watts) and watts < DEAD_HEAD_WATTS:
+                dead.append(relay.entity_id)
+        return dead
 
     def _open_s(self) -> int:
         return open_seconds(self.share, self._config.cycle_s, self._config.min_pulse_s)
