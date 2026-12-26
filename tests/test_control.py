@@ -33,6 +33,8 @@ def test_integral_shrinks_when_slightly_above_target():
     assert integral == pytest.approx(19.6) and share == pytest.approx(15.6)
 
 
-@pytest.mark.parametrize(("share", "expected"), [(5, 0), (20, 360), (95, 1800), (100, 1800), (0, 0)])
+@pytest.mark.parametrize(
+    ("share", "expected"), [(5, 0), (20, 360), (95, 1800), (100, 1800), (0, 0)]
+)
 def test_open_seconds_rounds_to_whole_cycle_or_nothing(share, expected):
     assert open_seconds(share, 1800, 300) == expected
