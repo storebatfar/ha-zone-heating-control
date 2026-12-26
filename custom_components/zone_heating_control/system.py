@@ -221,7 +221,7 @@ class SystemController:
 
     async def async_set_vacation(self, on: bool) -> None:
         self.runtime.vacation_on = on
-        if self._vacation_return_passed():
+        if not on or self._vacation_return_passed():
             self._end_vacation()
         self._arm_vacation_timer()
         await self._async_changed()

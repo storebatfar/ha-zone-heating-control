@@ -139,6 +139,27 @@ async def test_turning_vacation_on_with_past_return_ends_it(hass, make_system):
     assert system.runtime.vacation_return is None
 
 
+async def test_turning_vacation_off_clears_the_return_date(hass, make_system, freezer):
+    _, system = await make_system([stue(hass)])
+    await system.async_set_vacation_return(dt_util.utcnow() + timedelta(days=2))
+    await system.async_set_vacation(True)
+    await hass.services.async_call(
+        "switch", "turn_off", {"entity_id": "switch.gulvvarme_vacation"}, blocking=True
+    )
+    assert system.runtime.vacation_return is None
+    assert hass.states.get("datetime.gulvvarme_vacation_ends").state == "unknown"
+
+    await advance(hass, freezer, 3 * 24 * 3600)
+    await hass.services.async_call(
+        "switch", "turn_on", {"entity_id": "switch.gulvvarme_vacation"}, blocking=True
+    )
+    await hass.async_block_till_done()
+    assert system.runtime.vacation_on
+    assert system.runtime.vacation_return is None
+    assert hass.states.get("switch.gulvvarme_vacation").state == "on"
+    assert system.zones["stue"].result.mode is Mode.VACATION
+
+
 async def test_vacation_target_applies_to_every_zone(hass, make_system):
     _, system = await make_system([stue(hass), bad(hass)])
     await system.async_set_vacation_target(15.0)
