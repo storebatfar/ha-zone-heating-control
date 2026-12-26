@@ -39,9 +39,9 @@
           "frost_temp": "Frostsikring (°C)"
         },
         "data_description": {
-          "use_watchdog": "Lader et Shelly-relæ lukke sin egen sløjfe, hvis Home Assistant holder op med at svare. Kræver Shelly Gen2 eller nyere.",
+          "use_watchdog": "Hvis Home Assistant holder op med at svare, holder et script på hver Shelly dens kredse delvist åbne med nødvarmeandelen, så huset holdes varmt. Det holder sig i ro, når opvarmningssæsonen er slået fra, i kun overvågning og for zoner, der er slået fra. Kræver Shelly Gen2 eller nyere.",
           "fallback_share": "Hvor meget en zone varmer af hver cyklus, når alle dens temperaturfølere er holdt op med at melde.",
-          "heartbeat_timeout": "Hvor længe en Shelly holder sin sløjfe åben uden at høre fra Home Assistant, før den lukker den.",
+          "heartbeat_timeout": "Hvor længe en Shelly venter uden at høre fra Home Assistant, før den begynder at åbne sine kredse med nødvarmeandelen.",
           "frost_temp": "Varm en zone op til mindst denne temperatur, også uden for varmesæsonen. Lad feltet stå tomt for ingen frostsikring."
         }
       }
@@ -85,9 +85,9 @@
           "frost_temp": "Frostsikring (°C)"
         },
         "data_description": {
-          "use_watchdog": "Lader et Shelly-relæ lukke sin egen sløjfe, hvis Home Assistant holder op med at svare. Kræver Shelly Gen2 eller nyere.",
+          "use_watchdog": "Hvis Home Assistant holder op med at svare, holder et script på hver Shelly dens kredse delvist åbne med nødvarmeandelen, så huset holdes varmt. Det holder sig i ro, når opvarmningssæsonen er slået fra, i kun overvågning og for zoner, der er slået fra. Kræver Shelly Gen2 eller nyere.",
           "fallback_share": "Hvor meget en zone varmer af hver cyklus, når alle dens temperaturfølere er holdt op med at melde.",
-          "heartbeat_timeout": "Hvor længe en Shelly holder sin sløjfe åben uden at høre fra Home Assistant, før den lukker den.",
+          "heartbeat_timeout": "Hvor længe en Shelly venter uden at høre fra Home Assistant, før den begynder at åbne sine kredse med nødvarmeandelen.",
           "frost_temp": "Varm en zone op til mindst denne temperatur, også uden for varmesæsonen. Lad feltet stå tomt for ingen frostsikring."
         }
       }

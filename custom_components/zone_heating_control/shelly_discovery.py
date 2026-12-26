@@ -6,6 +6,7 @@ import re
 from dataclasses import dataclass
 
 from homeassistant.components.sensor import SensorDeviceClass
+from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import entity_registry as er
 
@@ -32,6 +33,20 @@ def find_shelly_output(
     if match is None or entry.config_entry_id is None:
         return None
     config_entry = hass.config_entries.async_get_entry(entry.config_entry_id)
+    return _output_from_entry(config_entry, match.group(1), int(match.group(2)))
+
+
+def find_shelly_device(hass: HomeAssistant, mac: str) -> ShellyOutput | None:
+    """Reach a Shelly by MAC even when none of its relays is in a zone any more."""
+    config_entry = hass.config_entries.async_entry_for_domain_unique_id(
+        SHELLY_DOMAIN, mac
+    )
+    return _output_from_entry(config_entry, mac, 0)
+
+
+def _output_from_entry(
+    config_entry: ConfigEntry | None, mac: str, channel: int
+) -> ShellyOutput | None:
     if config_entry is None or config_entry.domain != SHELLY_DOMAIN:
         return None
     data = config_entry.data
@@ -39,8 +54,8 @@ def find_shelly_output(
     if not host or data.get("gen", 1) < 2:
         return None
     return ShellyOutput(
-        mac=match.group(1),
-        channel=int(match.group(2)),
+        mac=mac,
+        channel=channel,
         host=host,
         port=data.get("port", 80),
         password=data.get("password"),

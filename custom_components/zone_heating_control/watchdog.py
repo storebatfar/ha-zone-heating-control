@@ -106,7 +106,15 @@ class WatchdogManager:
             except ShellyRpcError as err:
                 _LOGGER.debug("Watchdog heartbeat to Shelly %s failed: %s", mac, err)
 
-    async def async_remove(self, mac: str) -> None:
+    async def async_installed(self, mac: str) -> bool | None:
+        try:
+            return await self._async_find(self._rpc_for(mac)) is not None
+        except ShellyRpcError as err:
+            _LOGGER.debug("Could not list scripts on Shelly %s: %s", mac, err)
+            return None
+
+    async def async_remove(self, mac: str) -> bool:
+        """Return True once the device is known to have no watchdog script."""
         async with self._lock(mac):
             self._script_ids.pop(mac, None)
             try:
@@ -114,9 +122,11 @@ class WatchdogManager:
                 script = await self._async_find(rpc)
             except ShellyRpcError as err:
                 _LOGGER.debug("Could not list scripts on Shelly %s: %s", mac, err)
-                return
+                return False
             if script is None:
-                return
+                ir.async_delete_issue(self._hass, DOMAIN, issue_id(mac))
+                return True
+            deleted = True
             for method, params in (
                 ("Script.Stop", {"id": script["id"]}),
                 ("Script.Delete", {"id": script["id"]}),
@@ -126,7 +136,10 @@ class WatchdogManager:
                     await rpc.call(method, params)
                 except ShellyRpcError as err:
                     _LOGGER.debug("%s on Shelly %s failed: %s", method, mac, err)
+                    if method == "Script.Delete":
+                        deleted = False
         ir.async_delete_issue(self._hass, DOMAIN, issue_id(mac))
+        return deleted
 
     def _lock(self, mac: str) -> asyncio.Lock:
         return self._locks.setdefault(mac, asyncio.Lock())

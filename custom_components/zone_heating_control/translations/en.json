@@ -39,9 +39,9 @@
           "frost_temp": "Frost protection (°C)"
         },
         "data_description": {
-          "use_watchdog": "Lets a Shelly relay close its own loop if Home Assistant stops responding. Needs Shelly Gen2 or newer.",
+          "use_watchdog": "If Home Assistant goes silent, a script on each Shelly keeps its loops partly open at the fallback share, so the house stays warm. It stands down when the heating season is off, in watch-only, and for zones that are off. Needs Shelly Gen2 or newer.",
           "fallback_share": "How much a zone heats, of each cycle, when all its temperature sensors have stopped reporting.",
-          "heartbeat_timeout": "How long a Shelly keeps its loop open without hearing from Home Assistant before it closes it.",
+          "heartbeat_timeout": "How long a Shelly waits without hearing from Home Assistant before it starts opening its loops at the fallback share.",
           "frost_temp": "Heat a zone to at least this temperature even outside the heating season. Leave empty for no frost protection."
         }
       }
@@ -85,9 +85,9 @@
           "frost_temp": "Frost protection (°C)"
         },
         "data_description": {
-          "use_watchdog": "Lets a Shelly relay close its own loop if Home Assistant stops responding. Needs Shelly Gen2 or newer.",
+          "use_watchdog": "If Home Assistant goes silent, a script on each Shelly keeps its loops partly open at the fallback share, so the house stays warm. It stands down when the heating season is off, in watch-only, and for zones that are off. Needs Shelly Gen2 or newer.",
           "fallback_share": "How much a zone heats, of each cycle, when all its temperature sensors have stopped reporting.",
-          "heartbeat_timeout": "How long a Shelly keeps its loop open without hearing from Home Assistant before it closes it.",
+          "heartbeat_timeout": "How long a Shelly waits without hearing from Home Assistant before it starts opening its loops at the fallback share.",
           "frost_temp": "Heat a zone to at least this temperature even outside the heating season. Leave empty for no frost protection."
         }
       }

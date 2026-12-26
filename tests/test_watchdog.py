@@ -23,6 +23,8 @@ from .test_zone_cycles import advance
 
 PACKAGE = Path(__file__).parent.parent / "custom_components" / "zone_heating_control"
 CODE = (PACKAGE / "watchdog.js").read_text(encoding="utf-8")
+MAC2 = "AABBCCDDEEFF"
+MAC3 = "112233445566"
 CFG = WatchdogConfig(
     outputs=(WatchdogOutput(id=0, on=True, cycle=1800),),
     share=30,
@@ -312,11 +314,75 @@ async def test_fresh_install_pushes_stand_down(hass, make_system, rpcs):
 
 async def test_watchdog_off_removes_scripts(hass, make_system, rpcs):
     _, system = await make_system(
-        [stue(hass)], runtime={"watchdog_installed": True}, use_watchdog=False
+        [stue(hass)], runtime={"watchdog_macs": [MAC]}, use_watchdog=False
     )
     assert "KVS.Set" not in methods(rpcs[MAC])
     assert params(rpcs[MAC], "Script.Delete") == [{"id": 1}]
-    assert system.runtime.watchdog_installed is False
+    assert system.runtime.watchdog_macs == set()
+
+
+async def test_failed_remove_keeps_device_recorded(hass, make_system, rpcs):
+    rpcs[MAC].fail.add("Script.List")
+    _, system = await make_system(
+        [stue(hass)], runtime={"watchdog_macs": [MAC]}, use_watchdog=False
+    )
+    assert system.runtime.watchdog_macs == {MAC}
+
+
+async def test_legacy_flag_is_resolved_by_listing_devices(hass, make_system, rpcs):
+    _, system = await make_system(
+        [stue(hass)], runtime={"watchdog_installed": True}, use_watchdog=False
+    )
+    assert methods(rpcs[MAC])[0] == "Script.List"
+    assert params(rpcs[MAC], "Script.Delete") == [{"id": 1}]
+    assert system.runtime.watchdog_macs == set()
+
+
+async def test_legacy_flag_with_watchdog_on_records_real_set(hass, make_system, rpcs):
+    add_shelly_switch(hass, "switch.other", MAC2, 0)
+    rpcs[MAC2] = FakeShellyRpc(responses={"Script.List": {"scripts": []}})
+    _, system = await make_system(
+        [stue(hass)], runtime={"watchdog_installed": True}, use_watchdog=True
+    )
+    assert system.runtime.watchdog_macs == {MAC}
+    assert rpcs.get(MAC2, FakeShellyRpc()).calls == []
+
+
+async def test_orphaned_script_is_removed(hass, make_system, rpcs):
+    add_shelly_switch(hass, "switch.old_loop", MAC2, 0)
+    rpcs[MAC2] = FakeShellyRpc(responses=installed(script_id=7))
+    _, system = await make_system(
+        [stue(hass)], runtime={"watchdog_macs": [MAC, MAC2]}, use_watchdog=True
+    )
+    assert params(rpcs[MAC2], "Script.Delete") == [{"id": 7}]
+    assert params(rpcs[MAC2], "KVS.Delete") == [{"key": KVS_KEY}]
+    assert "KVS.Set" not in methods(rpcs[MAC2])
+    assert "Script.Delete" not in methods(rpcs[MAC])
+    assert system.runtime.watchdog_macs == {MAC}
+
+
+async def test_relay_moved_off_device_removes_its_script(hass, make_system, rpcs):
+    entry, system = await make_system([stue(hass)], use_watchdog=True)
+    assert system.runtime.watchdog_macs == {MAC}
+    add_shelly_switch(hass, "switch.ny", MAC2, 0)
+    set_temp(hass, "sensor.stue", 20.0)
+    rpcs[MAC2] = FakeShellyRpc(responses=installed(script_id=2))
+    sub = entry.subentries["stue"]
+    hass.config_entries.async_update_subentry(
+        entry, sub, data={**sub.data, "relays": ["switch.ny"]}
+    )
+    await hass.async_block_till_done()
+    system = entry.runtime_data
+    assert params(rpcs[MAC], "Script.Delete") == [{"id": 1}]
+    assert "Script.Delete" not in methods(rpcs[MAC2])
+    assert system.runtime.watchdog_macs == {MAC2}
+
+
+async def test_unreachable_orphan_stays_recorded(hass, make_system, rpcs):
+    _, system = await make_system(
+        [stue(hass)], runtime={"watchdog_macs": [MAC, MAC3]}, use_watchdog=True
+    )
+    assert system.runtime.watchdog_macs == {MAC, MAC3}
 
 
 async def test_watchdog_never_installed_leaves_devices_alone(hass, make_system, rpcs):
@@ -324,9 +390,12 @@ async def test_watchdog_never_installed_leaves_devices_alone(hass, make_system, 
     assert set(methods(rpcs[MAC])) == {"Switch.Set"}
 
 
-async def test_install_is_remembered(hass, make_system):
+async def test_install_is_remembered(hass, make_system, hass_storage, freezer):
     _, system = await make_system([stue(hass)], use_watchdog=True)
-    assert system.runtime.watchdog_installed is True
+    assert system.runtime.watchdog_macs == {MAC}
+    await advance(hass, freezer, 2)
+    stored = hass_storage[f"{DOMAIN}.sys1"]["data"]
+    assert stored["watchdog_macs"] == [MAC]
 
 
 async def test_failed_install_raises_issue_via_system(hass, make_system, rpcs):
@@ -347,6 +416,26 @@ async def test_remove_entry_deletes_scripts(hass, make_system, rpcs, monkeypatch
     await hass.async_block_till_done()
     assert params(rpcs[MAC], "Script.Delete") == [{"id": 1}]
     assert params(rpcs[MAC], "KVS.Delete") == [{"key": KVS_KEY}]
+
+
+async def test_remove_entry_also_cleans_recorded_orphans(
+    hass, make_system, rpcs, monkeypatch
+):
+    add_shelly_switch(hass, "switch.old_loop", MAC2, 0)
+    rpcs[MAC2] = FakeShellyRpc(responses=installed(script_id=7), fail={"Script.Delete"})
+    entry, _ = await make_system(
+        [stue(hass)], runtime={"watchdog_macs": [MAC, MAC2]}, use_watchdog=True
+    )
+    assert entry.runtime_data.runtime.watchdog_macs == {MAC, MAC2}
+    rpcs[MAC2].fail.clear()
+    monkeypatch.setattr(
+        zone_heating_control,
+        "_remove_rpc_factory",
+        lambda hass, output: rpcs[output.mac],
+    )
+    assert await hass.config_entries.async_remove(entry.entry_id)
+    await hass.async_block_till_done()
+    assert params(rpcs[MAC2], "Script.Delete")[-1] == {"id": 7}
 
 
 async def test_unload_keeps_scripts(hass, make_system, rpcs):

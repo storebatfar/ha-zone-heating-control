@@ -40,7 +40,12 @@ from .const import (
 )
 from .pump import PumpLogic
 from .relays import GenericRelay, Relay, ShellyRelay, open_on_for
-from .shelly_discovery import ShellyOutput, find_power_sensor, find_shelly_output
+from .shelly_discovery import (
+    ShellyOutput,
+    find_power_sensor,
+    find_shelly_device,
+    find_shelly_output,
+)
 from .shelly_rpc import ShellyRpc
 from .storage import RuntimeStore, SystemRuntime, ZoneRuntime
 from .watchdog import WatchdogConfig, WatchdogManager, WatchdogOutput
@@ -112,6 +117,7 @@ class SystemController:
         self._unsub_heartbeat: CALLBACK_TYPE | None = None
         self.watchdog = WatchdogManager(hass, entry.entry_id, self.rpc_for)
         self._watchdog_pushed: dict[str, WatchdogConfig] = {}
+        self._watchdog_ready = False
 
     @property
     def watch_only(self) -> bool:
@@ -134,9 +140,9 @@ class SystemController:
         rpc = self._rpcs.get(mac)
         if rpc is None:
             outputs = [o for o in self.shelly_outputs.values() if o.mac == mac]
-            if not outputs:
+            output = outputs[0] if outputs else find_shelly_device(self.hass, mac)
+            if output is None:
                 raise KeyError(mac)
-            output = outputs[0]
             if self._rpc_factory is not None:
                 rpc = self._rpc_factory(output)
             else:
@@ -380,24 +386,38 @@ class SystemController:
         return sorted({output.mac for output in self.shelly_outputs.values()})
 
     def _start_watchdogs(self) -> None:
-        if not self.settings.use_watchdog:
-            if self.runtime.watchdog_installed:
-                self.runtime.watchdog_installed = False
-                self._store.schedule_save(self.runtime)
-                for mac in self._watchdog_macs():
-                    self.entry.async_create_task(
-                        self.hass,
-                        self.watchdog.async_remove(mac),
-                        f"watchdog remove {mac}",
-                    )
+        if self.runtime.watchdog_macs == set() and not self.settings.use_watchdog:
             return
-        if self._watchdog_macs() and not self.runtime.watchdog_installed:
-            self.runtime.watchdog_installed = True
-            self._store.schedule_save(self.runtime)
-        self._sync_watchdogs()
-        self._unsub_heartbeat = async_track_time_interval(
-            self.hass, self._heartbeat_due, HEARTBEAT_INTERVAL
+        self.entry.async_create_task(
+            self.hass, self._async_reconcile_watchdogs(), "watchdog reconcile"
         )
+        if self.settings.use_watchdog:
+            self._unsub_heartbeat = async_track_time_interval(
+                self.hass, self._heartbeat_due, HEARTBEAT_INTERVAL
+            )
+
+    async def _async_reconcile_watchdogs(self) -> None:
+        known = self._watchdog_macs()
+        if self.runtime.watchdog_macs is None:
+            self.runtime.watchdog_macs = {
+                mac for mac in known if await self.watchdog.async_installed(mac)
+            }
+        keep = set(known) if self.settings.use_watchdog else set()
+        for mac in sorted(self.runtime.watchdog_macs - keep):
+            if self._stopped:
+                return
+            try:
+                self.rpc_for(mac)
+            except KeyError:
+                _LOGGER.warning(
+                    "Shelly %s still has a watchdog script but can't be reached", mac
+                )
+                continue
+            if await self.watchdog.async_remove(mac):
+                self.runtime.watchdog_macs.discard(mac)
+        self._store.schedule_save(self.runtime)
+        self._watchdog_ready = True
+        self._sync_watchdogs()
 
     def _watchdog_config(self, mac: str) -> WatchdogConfig:
         outputs: list[WatchdogOutput] = []
@@ -420,7 +440,7 @@ class SystemController:
         )
 
     def _sync_watchdogs(self) -> None:
-        if not self.settings.use_watchdog or self._stopped:
+        if not (self.settings.use_watchdog and self._watchdog_ready) or self._stopped:
             return
         for mac in self._watchdog_macs():
             config = self._watchdog_config(mac)
@@ -433,7 +453,12 @@ class SystemController:
 
     async def _async_push_watchdog(self, mac: str, config: WatchdogConfig) -> None:
         ok = await self.watchdog.async_ensure(mac, config)
-        if not ok and self._watchdog_pushed.get(mac) == config:
+        if ok:
+            assert self.runtime.watchdog_macs is not None
+            if mac not in self.runtime.watchdog_macs:
+                self.runtime.watchdog_macs.add(mac)
+                self._store.schedule_save(self.runtime)
+        elif self._watchdog_pushed.get(mac) == config:
             del self._watchdog_pushed[mac]
 
     @callback

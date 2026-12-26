@@ -114,3 +114,15 @@ async def test_remove_deletes_the_file(
     assert f"{DOMAIN}.e1" in hass_storage
     await store.remove()
     assert f"{DOMAIN}.e1" not in hass_storage
+
+
+def test_watchdog_macs_load_tolerantly():
+    assert SystemRuntime.from_dict({}).watchdog_macs == set()
+    assert SystemRuntime.from_dict({"watchdog_installed": False}).watchdog_macs == set()
+    assert SystemRuntime.from_dict({"watchdog_installed": True}).watchdog_macs is None
+    assert SystemRuntime.from_dict({"watchdog_macs": None}).watchdog_macs is None
+    assert SystemRuntime.from_dict({"watchdog_macs": ["A", 3]}).watchdog_macs == {"A"}
+    assert SystemRuntime(watchdog_macs={"B", "A"}).to_dict()["watchdog_macs"] == [
+        "A",
+        "B",
+    ]
