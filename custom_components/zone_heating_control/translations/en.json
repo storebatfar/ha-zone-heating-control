@@ -266,12 +266,11 @@
     },
     "shelly_output_config": {
       "title": "A Shelly output does not start safely after a power cut",
-      "description": "On the Shelly at {device}, output {channels} does not start switched off when the Shelly gets power back, or has its own on/off timer. After a power cut a loop could then stay open with no timer to close it, or the Shelly could switch by itself against the heating plan. Open the fix to correct it.",
       "fix_flow": {
         "step": {
           "confirm": {
             "title": "Change the Shelly's output settings?",
-            "description": "This changes settings on the Shelly at {device}. For output {channels} it sets the power-on state to off and turns off the Shelly's own auto-on and auto-off timers. This way the output starts switched off after a power cut instead of in its last state, and the Shelly's timers no longer fight the heating cycle. Nothing else on the device changes."
+            "description": "On the Shelly at {device}, output {channels} does not start switched off when the Shelly gets power back, or has its own on/off timer. After a power cut a loop could then stay open with no timer to close it, or the Shelly could switch by itself against the heating plan.\n\nThis changes settings on the Shelly at {device}. For output {channels} it sets the power-on state to off and turns off the Shelly's own auto-on and auto-off timers. This way the output starts switched off after a power cut instead of in its last state, and the Shelly's timers no longer fight the heating cycle. Nothing else on the device changes."
           }
         },
         "abort": {

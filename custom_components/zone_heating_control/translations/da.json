@@ -266,12 +266,11 @@
     },
     "shelly_output_config": {
       "title": "Et Shelly-output starter ikke sikkert efter strømsvigt",
-      "description": "På Shellyen på {device} starter output {channels} ikke slukket, når Shellyen får strøm igen, eller har sin egen til/fra-timer. Efter et strømsvigt kan en kreds så blive stående åben uden en timer, der lukker den, eller Shellyen kan skifte af sig selv mod varmeplanen. Åbn løsningen for at rette det.",
       "fix_flow": {
         "step": {
           "confirm": {
             "title": "Skal Shellyens outputindstillinger ændres?",
-            "description": "Dette ændrer indstillinger på Shellyen på {device}. For output {channels} sættes tilstanden ved strøm på til slukket, og Shellyens egne auto-til- og auto-fra-timere slås fra. Så starter outputtet slukket efter et strømsvigt i stedet for i sin sidste tilstand, og Shellyens timere kæmper ikke imod varmecyklussen. Intet andet på enheden ændres."
+            "description": "På Shellyen på {device} starter output {channels} ikke slukket, når Shellyen får strøm igen, eller har sin egen til/fra-timer. Efter et strømsvigt kan en kreds så blive stående åben uden en timer, der lukker den, eller Shellyen kan skifte af sig selv mod varmeplanen.\n\nDette ændrer indstillinger på Shellyen på {device}. For output {channels} sættes tilstanden ved strøm på til slukket, og Shellyens egne auto-til- og auto-fra-timere slås fra. Så starter outputtet slukket efter et strømsvigt i stedet for i sin sidste tilstand, og Shellyens timere kæmper ikke imod varmecyklussen. Intet andet på enheden ændres."
           }
         },
         "abort": {
