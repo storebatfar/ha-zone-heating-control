@@ -258,8 +258,8 @@
       "description": "These relays are switched with plain switch calls: {relays}. If Home Assistant stops, a loop that is open stays open, because only a Shelly Gen2+ ends its own pulse and runs the watchdog script. Use Shelly Gen2+ relays where you can."
     },
     "watchdog_failed": {
-      "title": "The Shelly watchdog could not be installed",
-      "description": "The watchdog script could not be set up on a Shelly device, so its loops have no safety net if Home Assistant stops responding. The device said: {error}. Check that the Shelly is online and has a free script slot. The integration tries again on the next change or restart."
+      "title": "The Shelly watchdog is not working",
+      "description": "The watchdog script on a Shelly device could not be set up, or has stopped answering, so its loops have no safety net if Home Assistant stops responding. The device said: {error}. Check that the Shelly is online and has a free script slot. The integration keeps trying every minute and clears this message once the script works again."
     },
     "shelly_output_config": {
       "title": "A Shelly output does not start safely after a power cut",
@@ -276,6 +276,10 @@
           "fix_failed": "The Shelly could not be updated, so nothing was fixed. Check that it is online and try again."
         }
       }
+    },
+    "watchdog_leftover": {
+      "title": "A Shelly still has the watchdog script",
+      "description": "The heating system was removed, but the watchdog script could not be deleted from the Shelly at {device}. If it is left there, it can start opening that Shelly's outputs on its own. Open the Shelly's web page, go to Scripts and delete the script named {script}. You can ignore this message afterwards."
     }
   }
 }

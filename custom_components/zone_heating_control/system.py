@@ -49,7 +49,13 @@ from .shelly_discovery import (
 )
 from .shelly_rpc import ShellyRpc, ShellyRpcError
 from .storage import RuntimeStore, SystemRuntime, ZoneRuntime
-from .watchdog import WatchdogConfig, WatchdogManager, WatchdogOutput
+from .watchdog import (
+    WatchdogConfig,
+    WatchdogManager,
+    WatchdogOutput,
+    raise_failed_issue,
+)
+from .watchdog import issue_id as watchdog_issue_id
 from .zone import ZoneController
 from .zone_config import ZoneConfig
 
@@ -119,6 +125,9 @@ class SystemController:
         self.watchdog = WatchdogManager(hass, entry.entry_id, self.rpc_for)
         self._watchdog_pushed: dict[str, WatchdogConfig] = {}
         self._watchdog_ready = False
+        self._pending_removal: set[str] = set()
+        self._beat_failing_since: dict[str, datetime] = {}
+        self._heartbeat_busy = False
 
     @property
     def watch_only(self) -> bool:
@@ -234,6 +243,7 @@ class SystemController:
             # A pump left running with every loop closed would run dry until the
             # user leaves watch-only, so it is stopped before control is handed over.
             await self._async_drive_pump(False)
+            self._beat_failing_since.clear()
             self.runtime.watch_only = True
             self._save_and_notify()
             return
@@ -408,29 +418,35 @@ class SystemController:
         self.entry.async_create_task(
             self.hass, self._async_reconcile_watchdogs(), "watchdog reconcile"
         )
-        if self.settings.use_watchdog:
-            self._unsub_heartbeat = async_track_time_interval(
-                self.hass, self._heartbeat_due, HEARTBEAT_INTERVAL
-            )
+        self._unsub_heartbeat = async_track_time_interval(
+            self.hass, self._heartbeat_due, HEARTBEAT_INTERVAL
+        )
 
     async def _async_reconcile_watchdogs(self) -> None:
-        known = self._watchdog_macs()
-        keep = set(known) if self.settings.use_watchdog else set()
-        for mac in sorted(self.runtime.watchdog_macs - keep):
+        keep = set(self._watchdog_macs()) if self.settings.use_watchdog else set()
+        self._pending_removal = self.runtime.watchdog_macs - keep
+        await self._async_retry_removals(first=True)
+        self._store.schedule_save(self.runtime)
+        self._watchdog_ready = True
+        self._sync_watchdogs()
+
+    async def _async_retry_removals(self, first: bool = False) -> None:
+        for mac in sorted(self._pending_removal):
             if self._stopped:
                 return
             try:
                 self.rpc_for(mac)
             except KeyError:
-                _LOGGER.warning(
-                    "Shelly %s still has a watchdog script but can't be reached", mac
-                )
+                if first:
+                    _LOGGER.warning(
+                        "Shelly %s still has a watchdog script but can't be reached",
+                        mac,
+                    )
                 continue
             if await self.watchdog.async_remove(mac):
+                self._pending_removal.discard(mac)
                 self.runtime.watchdog_macs.discard(mac)
-        self._store.schedule_save(self.runtime)
-        self._watchdog_ready = True
-        self._sync_watchdogs()
+                self._store.schedule_save(self.runtime)
 
     def _watchdog_config(self, mac: str) -> WatchdogConfig:
         outputs: list[WatchdogOutput] = []
@@ -455,28 +471,70 @@ class SystemController:
     def _sync_watchdogs(self) -> None:
         if not (self.settings.use_watchdog and self._watchdog_ready) or self._stopped:
             return
+        now = dt_util.utcnow()
         for mac in self._watchdog_macs():
             config = self._watchdog_config(mac)
             if self._watchdog_pushed.get(mac) == config:
                 continue
             self._watchdog_pushed[mac] = config
+            report = mac not in self._beat_failing_since or self._beat_overdue(mac, now)
             self.entry.async_create_task(
-                self.hass, self._async_push_watchdog(mac, config), f"watchdog {mac}"
+                self.hass,
+                self._async_push_watchdog(mac, config, report),
+                f"watchdog {mac}",
             )
 
-    async def _async_push_watchdog(self, mac: str, config: WatchdogConfig) -> None:
-        ok = await self.watchdog.async_ensure(mac, config)
+    async def _async_push_watchdog(
+        self, mac: str, config: WatchdogConfig, report: bool
+    ) -> None:
+        ok = await self.watchdog.async_ensure(mac, config, report=report)
         if ok:
+            self._beat_failing_since.pop(mac, None)
             if mac not in self.runtime.watchdog_macs:
                 self.runtime.watchdog_macs.add(mac)
                 self._store.schedule_save(self.runtime)
         elif self._watchdog_pushed.get(mac) == config:
             del self._watchdog_pushed[mac]
 
+    def _beat_overdue(self, mac: str, now: datetime) -> bool:
+        since = self._beat_failing_since.get(mac)
+        return since is not None and now - since >= self.settings.heartbeat_timeout
+
     @callback
     def _heartbeat_due(self, _now: datetime) -> None:
-        if self.watch_only or self._stopped:
+        if self._stopped or self._heartbeat_busy or not self._watchdog_ready:
             return
+        self._heartbeat_busy = True
         self.entry.async_create_background_task(
-            self.hass, self.watchdog.async_heartbeat(), "watchdog heartbeat"
+            self.hass, self._async_heartbeat(), "watchdog heartbeat"
         )
+
+    async def _async_heartbeat(self) -> None:
+        try:
+            await self._async_retry_removals()
+            managed = (
+                self._watchdog_macs()
+                if self.settings.use_watchdog and not self.watch_only
+                else []
+            )
+            results = await self.watchdog.async_heartbeat(
+                [*sorted(self._pending_removal), *managed]
+            )
+            if self._stopped:
+                return
+            now = dt_util.utcnow()
+            for mac in managed:
+                if results.get(mac):
+                    self._beat_failing_since.pop(mac, None)
+                    if mac in self._watchdog_pushed:
+                        ir.async_delete_issue(self.hass, DOMAIN, watchdog_issue_id(mac))
+                    continue
+                # A deleted, crashed or factory-reset script never fails a config
+                # push that doesn't happen, so a missed beat forces a fresh install.
+                self._watchdog_pushed.pop(mac, None)
+                self._beat_failing_since.setdefault(mac, now)
+                if self._beat_overdue(mac, now):
+                    raise_failed_issue(self.hass, mac, "No answer to the heartbeat")
+            self._sync_watchdogs()
+        finally:
+            self._heartbeat_busy = False

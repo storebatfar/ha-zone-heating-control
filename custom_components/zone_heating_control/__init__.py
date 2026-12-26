@@ -16,7 +16,8 @@ from .shelly_discovery import ShellyOutput, find_shelly_device, find_shelly_outp
 from .shelly_rpc import ShellyRpc
 from .storage import RuntimeStore
 from .system import SystemController
-from .watchdog import WatchdogManager
+from .watchdog import WatchdogManager, raise_leftover_issue
+from .watchdog import issue_id as watchdog_issue_id
 
 PLATFORMS: list[Platform] = [
     Platform.CLIMATE,
@@ -80,8 +81,12 @@ async def async_remove_entry(
     manager = WatchdogManager(
         hass, entry.entry_id, lambda mac: _remove_rpc_factory(hass, outputs[mac])
     )
-    for mac in outputs:
-        await manager.async_remove(mac)
+    for mac in sorted(recorded | set(outputs)):
+        removed = mac in outputs and await manager.async_remove(mac)
+        ir.async_delete_issue(hass, DOMAIN, watchdog_issue_id(mac))
+        if not removed and mac in recorded:
+            device = outputs[mac].host if mac in outputs else mac
+            raise_leftover_issue(hass, mac, device)
 
 
 def _remove_rpc_factory(hass: HomeAssistant, output: ShellyOutput) -> ShellyRpc:

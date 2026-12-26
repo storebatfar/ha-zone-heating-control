@@ -258,8 +258,8 @@
       "description": "Disse relæer styres med almindelige kontaktkald: {relays}. Hvis Home Assistant stopper, bliver en åben kreds stående åben, for kun en Shelly Gen2+ slutter selv sin puls og kører vagthundescriptet. Brug Shelly Gen2+-relæer, hvor du kan."
     },
     "watchdog_failed": {
-      "title": "Shelly-vagthunden kunne ikke installeres",
-      "description": "Vagthundescriptet kunne ikke sættes op på en Shelly, så dens kredse har ingen sikkerhedsnet, hvis Home Assistant holder op med at svare. Enheden svarede: {error}. Tjek at Shellyen er online og har en ledig scriptplads. Integrationen prøver igen ved næste ændring eller genstart."
+      "title": "Shelly-vagthunden virker ikke",
+      "description": "Vagthundescriptet på en Shelly kunne ikke sættes op eller er holdt op med at svare, så dens kredse har ingen sikkerhedsnet, hvis Home Assistant holder op med at svare. Enheden svarede: {error}. Tjek at Shellyen er online og har en ledig scriptplads. Integrationen prøver igen hvert minut og fjerner denne besked, når scriptet virker igen."
     },
     "shelly_output_config": {
       "title": "Et Shelly-output starter ikke sikkert efter strømsvigt",
@@ -276,6 +276,10 @@
           "fix_failed": "Shellyen kunne ikke opdateres, så intet blev rettet. Tjek at den er online, og prøv igen."
         }
       }
+    },
+    "watchdog_leftover": {
+      "title": "En Shelly har stadig vagthundescriptet",
+      "description": "Varmesystemet blev fjernet, men vagthundescriptet kunne ikke slettes fra Shellyen på {device}. Bliver det liggende, kan det selv begynde at åbne Shellyens udgange. Åbn Shellyens webside, gå til Scripts, og slet scriptet med navnet {script}. Du kan ignorere denne besked bagefter."
     }
   }
 }

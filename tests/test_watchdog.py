@@ -10,6 +10,7 @@ from homeassistant.helpers import issue_registry as ir
 
 from custom_components import zone_heating_control
 from custom_components.zone_heating_control.const import DOMAIN
+from custom_components.zone_heating_control.shelly_rpc import ShellyRpcError
 from custom_components.zone_heating_control.watchdog import (
     KVS_KEY,
     WATCHDOG_NAME,
@@ -457,3 +458,205 @@ async def test_leaving_watch_only_beats_every_device(hass, make_system, rpcs):
     await hass.async_block_till_done()
     assert params(rpcs[MAC], "Script.Eval") == [{"id": 1, "code": RELOAD}]
     assert params(rpcs[MAC2], "Script.Eval") == [{"id": 5, "code": RELOAD}]
+
+
+def eval_fails_for(script_id: int, code: int | None = -105):
+    def respond(p: dict) -> dict:
+        if p.get("id") == script_id:
+            raise ShellyRpcError(code, "script not found")
+        return {}
+
+    return respond
+
+
+def watchdog_issue(hass, mac: str = MAC):
+    return ir.async_get(hass).async_get_issue(DOMAIN, f"watchdog_failed_{mac}")
+
+
+def leftover_issue(hass, mac: str = MAC):
+    return ir.async_get(hass).async_get_issue(DOMAIN, f"watchdog_leftover_{mac}")
+
+
+async def test_heartbeat_reports_each_device(hass):
+    rpc = FakeShellyRpc(responses=installed())
+    other = FakeShellyRpc(responses=installed(script_id=2))
+    clients = {MAC: rpc, MAC2: other}
+    manager = WatchdogManager(hass, "e1", clients.__getitem__)
+    await manager.async_ensure(MAC, CFG)
+    await manager.async_ensure(MAC2, CFG)
+    other.fail.add("Script.Eval")
+    assert await manager.async_heartbeat([MAC, MAC2, MAC3]) == {
+        MAC: True,
+        MAC2: False,
+        MAC3: False,
+    }
+
+
+async def test_missing_script_is_reinstalled_after_a_failed_heartbeat(
+    hass, make_system, rpcs, freezer
+):
+    await make_system([stue(hass)], use_watchdog=True)
+    rpc = rpcs[MAC]
+    rpc.responses["Script.List"] = {"scripts": []}
+    rpc.responses["Script.Create"] = {"id": 9}
+    rpc.responses["Script.GetCode"] = {"data": "", "left": 0}
+    rpc.responses["Script.Eval"] = eval_fails_for(1)
+    rpc.calls.clear()
+    await advance(hass, freezer, 61)
+    assert params(rpc, "Script.Create") == [{"name": WATCHDOG_NAME}]
+    assert params(rpc, "Script.Start") == [{"id": 9}]
+    assert kvs_configs(rpc)[-1]["stand_down"] is False
+    assert watchdog_issue(hass) is None
+
+    rpc.calls.clear()
+    await advance(hass, freezer, 61)
+    assert params(rpc, "Script.Eval") == [{"id": 9, "code": "zhcBeat()"}]
+    assert "Script.Create" not in methods(rpc)
+
+
+async def test_sustained_heartbeat_failure_raises_issue_until_it_recovers(
+    hass, make_system, rpcs, freezer
+):
+    await make_system([stue(hass)], use_watchdog=True)
+    rpc = rpcs[MAC]
+    rpc.fail |= {"Script.Eval", "Script.List"}
+    for _ in range(15):
+        await advance(hass, freezer, 60)
+    assert watchdog_issue(hass) is None
+
+    await advance(hass, freezer, 60)
+    issue = watchdog_issue(hass)
+    assert issue is not None
+    assert issue.translation_key == "watchdog_failed"
+
+    rpc.fail.clear()
+    await advance(hass, freezer, 60)
+    assert watchdog_issue(hass) is None
+    assert kvs_configs(rpc)[-1]["stand_down"] is False
+
+
+async def test_failed_remove_keeps_the_issue_and_warns(hass, caplog):
+    rpc = FakeShellyRpc(responses=installed(), fail={"Script.Delete"})
+    ir.async_create_issue(
+        hass,
+        DOMAIN,
+        f"watchdog_failed_{MAC}",
+        is_fixable=False,
+        severity=ir.IssueSeverity.WARNING,
+        translation_key="watchdog_failed",
+    )
+    manager = WatchdogManager(hass, "e1", lambda mac: rpc)
+    assert not await manager.async_remove(MAC)
+    assert watchdog_issue(hass) is not None
+    assert "Script.Delete" in caplog.text
+    assert any(r.levelname == "WARNING" for r in caplog.records)
+
+
+async def test_unlisted_device_on_remove_warns(hass, caplog):
+    rpc = FakeShellyRpc(fail={"Script.List"})
+    assert not await WatchdogManager(hass, "e1", lambda mac: rpc).async_remove(MAC)
+    assert [r.levelname for r in caplog.records if MAC in r.getMessage()] == ["WARNING"]
+
+
+async def test_successful_remove_clears_leftover_issue(hass):
+    ir.async_create_issue(
+        hass,
+        DOMAIN,
+        f"watchdog_leftover_{MAC}",
+        is_fixable=False,
+        severity=ir.IssueSeverity.WARNING,
+        translation_key="watchdog_leftover",
+    )
+    rpc = FakeShellyRpc(responses=installed())
+    assert await WatchdogManager(hass, "e1", lambda mac: rpc).async_remove(MAC)
+    assert leftover_issue(hass) is None
+
+
+async def test_unconfirmed_removal_is_beaten_and_retried(
+    hass, make_system, rpcs, freezer
+):
+    add_shelly_switch(hass, "switch.old_loop", MAC2, 0)
+    rpcs[MAC2] = FakeShellyRpc(responses=installed(script_id=7), fail={"Script.Delete"})
+    _, system = await make_system(
+        [stue(hass)], runtime={"watchdog_macs": [MAC, MAC2]}, use_watchdog=True
+    )
+    assert system.runtime.watchdog_macs == {MAC, MAC2}
+    rpcs[MAC2].calls.clear()
+    await advance(hass, freezer, 61)
+    assert {"id": 7, "code": "zhcBeat()"} in params(rpcs[MAC2], "Script.Eval")
+    assert params(rpcs[MAC2], "Script.Delete") == [{"id": 7}]
+    assert "KVS.Set" not in methods(rpcs[MAC2])
+
+    rpcs[MAC2].fail.clear()
+    await advance(hass, freezer, 61)
+    assert system.runtime.watchdog_macs == {MAC}
+    rpcs[MAC2].calls.clear()
+    await advance(hass, freezer, 61)
+    assert rpcs[MAC2].calls == []
+
+
+async def test_watchdog_off_still_retries_a_failed_removal(
+    hass, make_system, rpcs, freezer
+):
+    rpcs[MAC].fail.add("Script.Delete")
+    _, system = await make_system(
+        [stue(hass)], runtime={"watchdog_macs": [MAC]}, use_watchdog=False
+    )
+    assert system.runtime.watchdog_macs == {MAC}
+    await advance(hass, freezer, 61)
+    assert {"id": 1, "code": "zhcBeat()"} in params(rpcs[MAC], "Script.Eval")
+    rpcs[MAC].fail.clear()
+    await advance(hass, freezer, 61)
+    assert system.runtime.watchdog_macs == set()
+    assert "KVS.Set" not in methods(rpcs[MAC])
+
+
+async def test_removal_retry_also_runs_in_watch_only(hass, make_system, rpcs, freezer):
+    rpcs[MAC].fail.add("Script.Delete")
+    await make_system(
+        [stue(hass)],
+        runtime={"watchdog_macs": [MAC], "watch_only": True},
+        use_watchdog=False,
+    )
+    rpcs[MAC].calls.clear()
+    await advance(hass, freezer, 61)
+    assert params(rpcs[MAC], "Script.Delete") == [{"id": 1}]
+    assert {"id": 1, "code": "zhcBeat()"} in params(rpcs[MAC], "Script.Eval")
+
+
+async def test_remove_entry_with_undeletable_script_raises_a_domain_issue(
+    hass, make_system, rpcs, monkeypatch
+):
+    entry, _ = await make_system(
+        [stue(hass)], runtime={"watchdog_macs": [MAC, MAC3]}, use_watchdog=True
+    )
+    rpcs[MAC].fail.add("Script.Delete")
+    monkeypatch.setattr(
+        zone_heating_control, "_remove_rpc_factory", lambda hass, output: rpcs[MAC]
+    )
+    assert await hass.config_entries.async_remove(entry.entry_id)
+    await hass.async_block_till_done()
+    issue = leftover_issue(hass)
+    assert issue is not None
+    assert issue.translation_key == "watchdog_leftover"
+    assert issue.translation_placeholders == {
+        "device": "10.0.0.5",
+        "script": WATCHDOG_NAME,
+    }
+    assert leftover_issue(hass, MAC3).translation_placeholders == {
+        "device": MAC3,
+        "script": WATCHDOG_NAME,
+    }
+    assert watchdog_issue(hass) is None
+
+
+async def test_remove_entry_without_leftovers_raises_no_issue(
+    hass, make_system, rpcs, monkeypatch
+):
+    entry, _ = await make_system([stue(hass)], use_watchdog=True)
+    monkeypatch.setattr(
+        zone_heating_control, "_remove_rpc_factory", lambda hass, output: rpcs[MAC]
+    )
+    assert await hass.config_entries.async_remove(entry.entry_id)
+    await hass.async_block_till_done()
+    assert leftover_issue(hass) is None
