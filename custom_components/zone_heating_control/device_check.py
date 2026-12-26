@@ -9,7 +9,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers import issue_registry as ir
 
 from .const import DOMAIN
-from .shelly_rpc import ShellyRpc
+from .shelly_rpc import RpcCaller
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -20,7 +20,7 @@ def issue_id(mac: str) -> str:
     return f"shelly_output_config_{mac}"
 
 
-async def find_bad_outputs(rpc: ShellyRpc, channels: Iterable[int]) -> list[int]:
+async def find_bad_outputs(rpc: RpcCaller, channels: Iterable[int]) -> list[int]:
     bad: list[int] = []
     for channel in channels:
         config = await rpc.call("Switch.GetConfig", {"id": channel})
@@ -33,7 +33,7 @@ async def find_bad_outputs(rpc: ShellyRpc, channels: Iterable[int]) -> list[int]
     return bad
 
 
-async def fix_outputs(rpc: ShellyRpc, channels: Iterable[int]) -> None:
+async def fix_outputs(rpc: RpcCaller, channels: Iterable[int]) -> None:
     for channel in channels:
         await rpc.call("Switch.SetConfig", {"id": channel, "config": dict(SAFE_CONFIG)})
 

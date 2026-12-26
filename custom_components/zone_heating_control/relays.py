@@ -10,7 +10,7 @@ from homeassistant.core import HomeAssistant
 
 from .const import ACTUATOR_NO
 from .shelly_discovery import ShellyOutput
-from .shelly_rpc import ShellyRpc, ShellyRpcError
+from .shelly_rpc import RpcCaller, ShellyRpcError
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -67,7 +67,7 @@ class ShellyRelay(Relay):
         entity_id: str,
         open_on: bool,
         output: ShellyOutput,
-        rpc: ShellyRpc,
+        rpc: RpcCaller,
     ) -> None:
         super().__init__(hass, entity_id, open_on)
         self._output = output

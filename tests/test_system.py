@@ -10,11 +10,13 @@ from homeassistant.helpers import issue_registry as ir
 from homeassistant.util import dt as dt_util
 
 from custom_components.zone_heating_control.const import DOMAIN
+from custom_components.zone_heating_control.shelly_rpc import ShellyRpcError
 from custom_components.zone_heating_control.target import Mode
 
 from .common import (
     MAC,
     SYSTEM_ENTRY_ID,
+    FakeShellyRpc,
     add_generic_switch,
     add_shelly_switch,
     register_switch_services,
@@ -61,7 +63,7 @@ async def test_zones_start_after_ha_started_and_are_staggered(
 ):
     hass.set_state(CoreState.starting)
     await make_system([stue(hass), bad(hass)])
-    assert rpcs[MAC].calls == []
+    assert MAC not in rpcs
 
     hass.bus.async_fire(EVENT_HOMEASSISTANT_STARTED)
     await hass.async_block_till_done()
@@ -79,7 +81,7 @@ async def test_zones_start_after_ha_started_and_are_staggered(
 async def test_two_channels_of_one_shelly_share_one_client(hass, make_system, rpcs):
     _, system = await make_system([stue(hass), bad(hass)])
     assert list(rpcs) == [MAC]
-    assert system.rpc_for(MAC) is rpcs[MAC]
+    assert system.rpc_for(MAC) is system.rpc_for(MAC)
     assert set(system.shelly_outputs) == {"switch.stue", "switch.bad"}
     assert system.shelly_outputs["switch.bad"].channel == 1
 
@@ -359,3 +361,48 @@ async def test_option_change_reloads_entry(hass, make_system):
     await hass.async_block_till_done()
     assert entry.runtime_data is not system
     assert entry.runtime_data.settings.fallback_share == 50.0
+
+
+def move_shelly(hass, host: str) -> None:
+    shelly = hass.config_entries.async_entry_for_domain_unique_id("shelly", MAC)
+    hass.config_entries.async_update_entry(shelly, data={**shelly.data, "host": host})
+
+
+def follow_factory(system) -> tuple[list[str], FakeShellyRpc]:
+    hosts: list[str] = []
+    new = FakeShellyRpc()
+
+    def factory(output):
+        hosts.append(output.host)
+        return new
+
+    system._rpc_factory = factory
+    return hosts, new
+
+
+async def test_transport_error_rebuilds_the_client_from_the_shelly_entry(
+    hass, make_system, rpcs
+):
+    _, system = await make_system([stue(hass)])
+    hosts, new = follow_factory(system)
+    move_shelly(hass, "10.0.0.99")
+    rpcs[MAC].fail.add("Switch.Set")
+    await system.zones["stue"].async_recalculate()
+    assert hosts == []
+
+    await system.zones["stue"].async_recalculate()
+    assert hosts == ["10.0.0.99"]
+    assert sent(new) == [("Switch.Set", {"id": 0, "on": True, "toggle_after": 720})]
+
+
+async def test_device_error_keeps_the_client(hass, make_system, rpcs):
+    _, system = await make_system([stue(hass)])
+    hosts, _ = follow_factory(system)
+
+    def reject(params):
+        raise ShellyRpcError(-103, "busy")
+
+    rpcs[MAC].responses["Switch.Set"] = reject
+    await system.zones["stue"].async_recalculate()
+    await system.zones["stue"].async_recalculate()
+    assert hosts == []

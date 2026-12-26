@@ -15,7 +15,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers import issue_registry as ir
 
 from .const import DOMAIN
-from .shelly_rpc import ShellyRpc, ShellyRpcError
+from .shelly_rpc import RpcCaller, ShellyRpcError
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -104,7 +104,7 @@ class WatchdogManager:
         self,
         hass: HomeAssistant,
         entry_id: str,
-        rpc_for: Callable[[str], ShellyRpc],
+        rpc_for: Callable[[str], RpcCaller],
     ) -> None:
         self._hass = hass
         self._entry_id = entry_id
@@ -193,7 +193,7 @@ class WatchdogManager:
     def _lock(self, mac: str) -> asyncio.Lock:
         return self._locks.setdefault(mac, asyncio.Lock())
 
-    async def _async_find(self, rpc: ShellyRpc) -> dict[str, Any] | None:
+    async def _async_find(self, rpc: RpcCaller) -> dict[str, Any] | None:
         listing = await rpc.call("Script.List")
         for script in listing.get("scripts", []):
             if script.get("name") == WATCHDOG_NAME:
@@ -239,7 +239,7 @@ class WatchdogManager:
         else:
             await rpc.call("Script.Start", {"id": script_id})
 
-    async def _async_read_code(self, rpc: ShellyRpc, script_id: int) -> str:
+    async def _async_read_code(self, rpc: RpcCaller, script_id: int) -> str:
         parts: list[str] = []
         offset = 0
         while True:

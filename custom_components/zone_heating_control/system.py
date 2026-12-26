@@ -95,6 +95,25 @@ class SystemSettings:
         )
 
 
+class DeviceRpc:
+    """A Shelly's RPC client that follows the Shelly entry when the device moves."""
+
+    def __init__(self, system: SystemController, mac: str) -> None:
+        self._system = system
+        self._mac = mac
+
+    async def call(
+        self, method: str, params: dict[str, Any] | None = None
+    ) -> dict[str, Any]:
+        client = self._system.rpc_client(self._mac)
+        try:
+            return await client.call(method, params)
+        except ShellyRpcError as err:
+            if err.code is None:
+                self._system.evict_rpc_client(self._mac, client)
+            raise
+
+
 class SystemController:
     def __init__(
         self,
@@ -109,7 +128,8 @@ class SystemController:
         self.zones: dict[str, ZoneController] = {}
         self.shelly_outputs: dict[str, ShellyOutput] = {}
         self._rpc_factory = rpc_factory
-        self._rpcs: dict[str, ShellyRpc] = {}
+        self._rpcs: dict[str, DeviceRpc] = {}
+        self._clients: dict[str, ShellyRpc] = {}
         self._store = RuntimeStore(hass, entry.entry_id)
         self._listeners: list[Callable[[], None]] = []
         self._pump = (
@@ -146,24 +166,41 @@ class SystemController:
             "vacation_return": self.runtime.vacation_return,
         }
 
-    def rpc_for(self, mac: str) -> ShellyRpc:
+    def rpc_for(self, mac: str) -> DeviceRpc:
         rpc = self._rpcs.get(mac)
         if rpc is None:
-            outputs = [o for o in self.shelly_outputs.values() if o.mac == mac]
-            output = outputs[0] if outputs else find_shelly_device(self.hass, mac)
-            if output is None:
+            if self._find_device(mac) is None:
                 raise KeyError(mac)
+            rpc = self._rpcs[mac] = DeviceRpc(self, mac)
+        return rpc
+
+    def rpc_client(self, mac: str) -> ShellyRpc:
+        client = self._clients.get(mac)
+        if client is None:
+            output = self._find_device(mac)
+            if output is None:
+                raise ShellyRpcError(None, f"Shelly {mac} is no longer known")
             if self._rpc_factory is not None:
-                rpc = self._rpc_factory(output)
+                client = self._rpc_factory(output)
             else:
-                rpc = ShellyRpc(
+                client = ShellyRpc(
                     async_get_clientsession(self.hass),
                     output.host,
                     output.port,
                     output.password,
                 )
-            self._rpcs[mac] = rpc
-        return rpc
+            self._clients[mac] = client
+        return client
+
+    def evict_rpc_client(self, mac: str, client: ShellyRpc) -> None:
+        if self._clients.get(mac) is client:
+            del self._clients[mac]
+
+    def _find_device(self, mac: str) -> ShellyOutput | None:
+        device = find_shelly_device(self.hass, mac)
+        if device is not None:
+            return device
+        return next((o for o in self.shelly_outputs.values() if o.mac == mac), None)
 
     def add_listener(self, cb: Callable[[], None]) -> Callable[[], None]:
         self._listeners.append(cb)

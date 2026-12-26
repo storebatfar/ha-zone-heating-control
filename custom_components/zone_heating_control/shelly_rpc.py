@@ -6,7 +6,7 @@ import asyncio
 import re
 import secrets
 from hashlib import sha256
-from typing import Any
+from typing import Any, Protocol
 
 import aiohttp
 
@@ -21,6 +21,13 @@ class ShellyRpcError(Exception):
         super().__init__(f"{code}: {message}" if code is not None else message)
         self.code = code
         self.message = message
+
+
+class RpcCaller(Protocol):
+    async def call(
+        self, method: str, params: dict[str, Any] | None = None
+    ) -> dict[str, Any]:
+        """Run one RPC method on the device."""
 
 
 def _sha256(value: str) -> str:
