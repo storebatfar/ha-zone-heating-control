@@ -256,6 +256,10 @@
     "non_shelly": {
       "title": "Some relays are not Shelly Gen2+ outputs",
       "description": "These relays are switched with plain switch calls: {relays}. If Home Assistant stops, a loop that is open stays open, because only a Shelly Gen2+ ends its own pulse and runs the watchdog script. Use Shelly Gen2+ relays where you can."
+    },
+    "watchdog_failed": {
+      "title": "The Shelly watchdog could not be installed",
+      "description": "The watchdog script could not be set up on a Shelly device, so its loops have no safety net if Home Assistant stops responding. The device said: {error}. Check that the Shelly is online and has a free script slot. The integration tries again on the next change or restart."
     }
   }
 }

@@ -14,7 +14,10 @@ from homeassistant.core import CALLBACK_TYPE, HomeAssistant, callback
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
-from homeassistant.helpers.event import async_track_point_in_utc_time
+from homeassistant.helpers.event import (
+    async_track_point_in_utc_time,
+    async_track_time_interval,
+)
 from homeassistant.helpers.start import async_at_started
 from homeassistant.util import dt as dt_util
 
@@ -29,6 +32,7 @@ from .const import (
     CONF_PUMP_START_DELAY,
     CONF_USE_WATCHDOG,
     DOMAIN,
+    HEARTBEAT_INTERVAL,
     INTEGRAL_MAX_AGE,
     SUBENTRY_ZONE,
     SYSTEM_DEFAULTS,
@@ -39,6 +43,7 @@ from .relays import GenericRelay, Relay, ShellyRelay, open_on_for
 from .shelly_discovery import ShellyOutput, find_power_sensor, find_shelly_output
 from .shelly_rpc import ShellyRpc
 from .storage import RuntimeStore, SystemRuntime, ZoneRuntime
+from .watchdog import WatchdogConfig, WatchdogManager, WatchdogOutput
 from .zone import ZoneController
 from .zone_config import ZoneConfig
 
@@ -104,6 +109,9 @@ class SystemController:
         self._unsub_started: CALLBACK_TYPE | None = None
         self._unsub_pump: CALLBACK_TYPE | None = None
         self._unsub_vacation: CALLBACK_TYPE | None = None
+        self._unsub_heartbeat: CALLBACK_TYPE | None = None
+        self.watchdog = WatchdogManager(hass, entry.entry_id, self.rpc_for)
+        self._watchdog_pushed: dict[str, WatchdogConfig] = {}
 
     @property
     def watch_only(self) -> bool:
@@ -184,11 +192,17 @@ class SystemController:
             )
         self._update_repair_issue(generic)
         self._arm_vacation_timer()
+        self._start_watchdogs()
         self._unsub_started = async_at_started(self.hass, self._async_hass_started)
 
     async def async_shutdown(self) -> None:
         self._stopped = True
-        for name in ("_unsub_started", "_unsub_pump", "_unsub_vacation"):
+        for name in (
+            "_unsub_started",
+            "_unsub_pump",
+            "_unsub_vacation",
+            "_unsub_heartbeat",
+        ):
             unsub = getattr(self, name)
             if unsub is not None:
                 unsub()
@@ -289,6 +303,7 @@ class SystemController:
 
     def _save_and_notify(self) -> None:
         self._store.schedule_save(self.runtime)
+        self._sync_watchdogs()
         for cb in list(self._listeners):
             cb()
 
@@ -360,3 +375,71 @@ class SystemController:
             )
         except HomeAssistantError as err:
             _LOGGER.warning("Pump command to %s failed: %s", pump, err)
+
+    def _watchdog_macs(self) -> list[str]:
+        return sorted({output.mac for output in self.shelly_outputs.values()})
+
+    def _start_watchdogs(self) -> None:
+        if not self.settings.use_watchdog:
+            if self.runtime.watchdog_installed:
+                self.runtime.watchdog_installed = False
+                self._store.schedule_save(self.runtime)
+                for mac in self._watchdog_macs():
+                    self.entry.async_create_task(
+                        self.hass,
+                        self.watchdog.async_remove(mac),
+                        f"watchdog remove {mac}",
+                    )
+            return
+        if self._watchdog_macs() and not self.runtime.watchdog_installed:
+            self.runtime.watchdog_installed = True
+            self._store.schedule_save(self.runtime)
+        self._sync_watchdogs()
+        self._unsub_heartbeat = async_track_time_interval(
+            self.hass, self._heartbeat_due, HEARTBEAT_INTERVAL
+        )
+
+    def _watchdog_config(self, mac: str) -> WatchdogConfig:
+        outputs: list[WatchdogOutput] = []
+        if self.runtime.season_on:
+            for zone in self.zones.values():
+                if not zone.runtime.hvac_on:
+                    continue
+                open_on = open_on_for(self.settings.actuator, zone.config.hydronic)
+                for entity_id in zone.config.relays:
+                    output = self.shelly_outputs.get(entity_id)
+                    if output is not None and output.mac == mac:
+                        outputs.append(
+                            WatchdogOutput(output.channel, open_on, zone.config.cycle_s)
+                        )
+        return WatchdogConfig(
+            outputs=tuple(sorted(outputs, key=lambda o: o.id)),
+            share=round(self.settings.fallback_share),
+            timeout_s=round(self.settings.heartbeat_timeout.total_seconds()),
+            stand_down=not self.runtime.season_on or self.watch_only or not outputs,
+        )
+
+    def _sync_watchdogs(self) -> None:
+        if not self.settings.use_watchdog or self._stopped:
+            return
+        for mac in self._watchdog_macs():
+            config = self._watchdog_config(mac)
+            if self._watchdog_pushed.get(mac) == config:
+                continue
+            self._watchdog_pushed[mac] = config
+            self.entry.async_create_task(
+                self.hass, self._async_push_watchdog(mac, config), f"watchdog {mac}"
+            )
+
+    async def _async_push_watchdog(self, mac: str, config: WatchdogConfig) -> None:
+        ok = await self.watchdog.async_ensure(mac, config)
+        if not ok and self._watchdog_pushed.get(mac) == config:
+            del self._watchdog_pushed[mac]
+
+    @callback
+    def _heartbeat_due(self, _now: datetime) -> None:
+        if self.watch_only or self._stopped:
+            return
+        self.entry.async_create_background_task(
+            self.hass, self.watchdog.async_heartbeat(), "watchdog heartbeat"
+        )

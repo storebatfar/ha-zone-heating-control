@@ -78,6 +78,7 @@ class SystemRuntime:
     vacation_on: bool = False
     vacation_target: float = DEFAULT_VACATION_TARGET
     vacation_return: datetime | None = None
+    watchdog_installed: bool = False
     zones: dict[str, ZoneRuntime] = field(default_factory=dict)
 
     def to_dict(self) -> dict[str, Any]:
@@ -87,6 +88,7 @@ class SystemRuntime:
             "vacation_on": self.vacation_on,
             "vacation_target": self.vacation_target,
             "vacation_return": _dump_dt(self.vacation_return),
+            "watchdog_installed": self.watchdog_installed,
             "zones": {zid: zone.to_dict() for zid, zone in self.zones.items()},
         }
 
@@ -102,6 +104,9 @@ class SystemRuntime:
                 data, "vacation_target", default.vacation_target
             ),
             vacation_return=_load_dt(data.get("vacation_return")),
+            watchdog_installed=_load_bool(
+                data, "watchdog_installed", default.watchdog_installed
+            ),
             zones={
                 zid: ZoneRuntime.from_dict(zone)
                 for zid, zone in (zones.items() if isinstance(zones, Mapping) else ())

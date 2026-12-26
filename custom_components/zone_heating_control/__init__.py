@@ -8,10 +8,14 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import issue_registry as ir
+from homeassistant.helpers.aiohttp_client import async_get_clientsession
 
-from .const import DOMAIN
+from .const import CONF_RELAYS, DOMAIN, SUBENTRY_ZONE
+from .shelly_discovery import ShellyOutput, find_shelly_output
+from .shelly_rpc import ShellyRpc
 from .storage import RuntimeStore
 from .system import SystemController
+from .watchdog import WatchdogManager
 
 PLATFORMS: list[Platform] = [
     Platform.CLIMATE,
@@ -57,6 +61,25 @@ async def async_remove_entry(
 ) -> None:
     await RuntimeStore(hass, entry.entry_id).remove()
     ir.async_delete_issue(hass, DOMAIN, f"non_shelly_{entry.entry_id}")
+    outputs: dict[str, ShellyOutput] = {}
+    for sub in entry.subentries.values():
+        if sub.subentry_type != SUBENTRY_ZONE:
+            continue
+        for entity_id in sub.data.get(CONF_RELAYS, []):
+            output = find_shelly_output(hass, entity_id)
+            if output is not None:
+                outputs.setdefault(output.mac, output)
+    manager = WatchdogManager(
+        hass, entry.entry_id, lambda mac: _remove_rpc_factory(hass, outputs[mac])
+    )
+    for mac in outputs:
+        await manager.async_remove(mac)
+
+
+def _remove_rpc_factory(hass: HomeAssistant, output: ShellyOutput) -> ShellyRpc:
+    return ShellyRpc(
+        async_get_clientsession(hass), output.host, output.port, output.password
+    )
 
 
 async def _async_reload(hass: HomeAssistant, entry: ZoneHeatingConfigEntry) -> None:

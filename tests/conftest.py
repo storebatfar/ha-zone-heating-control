@@ -38,6 +38,7 @@ def make_system(hass, hass_storage, rpcs, monkeypatch):
     )
 
     async def _make(zones, runtime=None, fresh=False, **data):
+        data.setdefault("use_watchdog", False)
         entry = make_entry(hass, zones, **data)
         if not fresh:
             hass_storage[f"zone_heating_control.{entry.entry_id}"] = {
