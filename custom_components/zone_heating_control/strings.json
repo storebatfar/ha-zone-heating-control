@@ -1,4 +1,224 @@
 {
+  "config": {
+    "step": {
+      "user": {
+        "title": "Heating system",
+        "description": "Give the system a name and say how your valve actuators work.",
+        "data": {
+          "name": "Name",
+          "actuator_type": "Valve type",
+          "has_pump": "I have a circulation pump"
+        },
+        "data_description": {
+          "name": "For example Floor heating.",
+          "actuator_type": "Look at your actuators (the small heads on the manifold). Most are normally closed.",
+          "has_pump": "Turn this on if a pump should run whenever a loop is open."
+        }
+      },
+      "pump": {
+        "title": "Circulation pump",
+        "description": "The pump starts a little after the first loop opens and keeps running a little after the last one closes.",
+        "data": {
+          "pump_switch": "Pump switch",
+          "pump_start_delay": "Start delay (minutes)",
+          "pump_run_on": "Run-on (minutes)"
+        },
+        "data_description": {
+          "pump_switch": "The switch that turns the pump on and off.",
+          "pump_start_delay": "How long the pump waits after a loop opens, so the valve has time to open.",
+          "pump_run_on": "How long the pump keeps running after the last loop closes."
+        }
+      },
+      "safety": {
+        "title": "Safety",
+        "description": "What the system does when something goes wrong.",
+        "data": {
+          "use_watchdog": "Use Shelly watchdog",
+          "fallback_share": "Fallback heating (%)",
+          "heartbeat_timeout": "Heartbeat timeout (minutes)",
+          "frost_temp": "Frost protection (°C)"
+        },
+        "data_description": {
+          "use_watchdog": "Lets a Shelly relay close its own loop if Home Assistant stops responding. Needs Shelly Gen2 or newer.",
+          "fallback_share": "How much a zone heats, of each cycle, when all its temperature sensors have stopped reporting.",
+          "heartbeat_timeout": "How long a Shelly keeps its loop open without hearing from Home Assistant before it closes it.",
+          "frost_temp": "Heat a zone to at least this temperature even outside the heating season. Leave empty for no frost protection."
+        }
+      }
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Heating system",
+        "description": "Change how your valve actuators work, or whether a circulation pump is used.",
+        "data": {
+          "actuator_type": "Valve type",
+          "has_pump": "I have a circulation pump"
+        },
+        "data_description": {
+          "actuator_type": "Look at your actuators (the small heads on the manifold). Most are normally closed.",
+          "has_pump": "Turn this on if a pump should run whenever a loop is open."
+        }
+      },
+      "pump": {
+        "title": "Circulation pump",
+        "description": "The pump starts a little after the first loop opens and keeps running a little after the last one closes.",
+        "data": {
+          "pump_switch": "Pump switch",
+          "pump_start_delay": "Start delay (minutes)",
+          "pump_run_on": "Run-on (minutes)"
+        },
+        "data_description": {
+          "pump_switch": "The switch that turns the pump on and off.",
+          "pump_start_delay": "How long the pump waits after a loop opens, so the valve has time to open.",
+          "pump_run_on": "How long the pump keeps running after the last loop closes."
+        }
+      },
+      "safety": {
+        "title": "Safety",
+        "description": "What the system does when something goes wrong.",
+        "data": {
+          "use_watchdog": "Use Shelly watchdog",
+          "fallback_share": "Fallback heating (%)",
+          "heartbeat_timeout": "Heartbeat timeout (minutes)",
+          "frost_temp": "Frost protection (°C)"
+        },
+        "data_description": {
+          "use_watchdog": "Lets a Shelly relay close its own loop if Home Assistant stops responding. Needs Shelly Gen2 or newer.",
+          "fallback_share": "How much a zone heats, of each cycle, when all its temperature sensors have stopped reporting.",
+          "heartbeat_timeout": "How long a Shelly keeps its loop open without hearing from Home Assistant before it closes it.",
+          "frost_temp": "Heat a zone to at least this temperature even outside the heating season. Leave empty for no frost protection."
+        }
+      }
+    }
+  },
+  "config_subentries": {
+    "zone": {
+      "entry_type": "Zone",
+      "initiate_flow": {
+        "user": "Add zone",
+        "reconfigure": "Edit zone"
+      },
+      "step": {
+        "user": {
+          "title": "Add zone",
+          "description": "A zone is one room or area with its own thermostat, temperature sensors and relays.",
+          "data": {
+            "name": "Name",
+            "heating_type": "Heating type",
+            "sensors": "Temperature sensors",
+            "relays": "Relays",
+            "min_temp": "Lowest target (°C)",
+            "max_temp": "Highest target (°C)",
+            "setback_schedule": "Night setback schedule",
+            "setback_degrees": "Setback (°C)"
+          },
+          "data_description": {
+            "name": "For example Living room.",
+            "heating_type": "Sets sensible starting values for how fast the zone reacts.",
+            "sensors": "One or more. The zone follows their average.",
+            "relays": "The switches that open and close this zone's loops. A relay can only belong to one zone.",
+            "min_temp": "The target temperature can not be set lower than this.",
+            "max_temp": "The target temperature can not be set higher than this.",
+            "setback_schedule": "Optional. While the schedule is on, the zone is held lower than its target.",
+            "setback_degrees": "How many degrees lower the zone is held while the schedule is on."
+          },
+          "sections": {
+            "advanced": {
+              "name": "Advanced",
+              "description": "Leave these empty to use the values that fit the heating type.",
+              "data": {
+                "cycle_minutes": "Cycle length (minutes)",
+                "min_pulse_minutes": "Shortest pulse (minutes)",
+                "preheat_minutes": "Preheat time (minutes)",
+                "kp": "Reaction (kp)",
+                "ki": "Patience (ki)"
+              },
+              "data_description": {
+                "cycle_minutes": "One heating cycle. The relay is open for part of it and closed for the rest.",
+                "min_pulse_minutes": "Shortest time the relay is switched on or off. Must be less than half the cycle length.",
+                "preheat_minutes": "How long before the schedule ends the zone starts heating back up.",
+                "kp": "Percent of heating per degree the zone is too cold.",
+                "ki": "Percent of heating added per degree and hour while the zone stays too cold."
+              }
+            }
+          }
+        },
+        "reconfigure": {
+          "title": "Edit zone",
+          "description": "A zone is one room or area with its own thermostat, temperature sensors and relays.",
+          "data": {
+            "name": "Name",
+            "heating_type": "Heating type",
+            "sensors": "Temperature sensors",
+            "relays": "Relays",
+            "min_temp": "Lowest target (°C)",
+            "max_temp": "Highest target (°C)",
+            "setback_schedule": "Night setback schedule",
+            "setback_degrees": "Setback (°C)"
+          },
+          "data_description": {
+            "name": "For example Living room.",
+            "heating_type": "Sets sensible starting values for how fast the zone reacts.",
+            "sensors": "One or more. The zone follows their average.",
+            "relays": "The switches that open and close this zone's loops. A relay can only belong to one zone.",
+            "min_temp": "The target temperature can not be set lower than this.",
+            "max_temp": "The target temperature can not be set higher than this.",
+            "setback_schedule": "Optional. While the schedule is on, the zone is held lower than its target.",
+            "setback_degrees": "How many degrees lower the zone is held while the schedule is on."
+          },
+          "sections": {
+            "advanced": {
+              "name": "Advanced",
+              "description": "Leave these empty to use the values that fit the heating type.",
+              "data": {
+                "cycle_minutes": "Cycle length (minutes)",
+                "min_pulse_minutes": "Shortest pulse (minutes)",
+                "preheat_minutes": "Preheat time (minutes)",
+                "kp": "Reaction (kp)",
+                "ki": "Patience (ki)"
+              },
+              "data_description": {
+                "cycle_minutes": "One heating cycle. The relay is open for part of it and closed for the rest.",
+                "min_pulse_minutes": "Shortest time the relay is switched on or off. Must be less than half the cycle length.",
+                "preheat_minutes": "How long before the schedule ends the zone starts heating back up.",
+                "kp": "Percent of heating per degree the zone is too cold.",
+                "ki": "Percent of heating added per degree and hour while the zone stays too cold."
+              }
+            }
+          }
+        }
+      },
+      "error": {
+        "relay_in_use": "This relay is already used by another zone.",
+        "relay_is_pump": "This relay is the circulation pump. Choose a different relay.",
+        "min_above_max": "The lowest target must be below the highest target.",
+        "pulse_too_long": "The shortest pulse is too long for the cycle. It must be less than half the cycle length (see Advanced).",
+        "no_sensors": "Choose at least one temperature sensor.",
+        "no_relays": "Choose at least one relay."
+      },
+      "abort": {
+        "reconfigure_successful": "The zone was updated."
+      }
+    }
+  },
+  "selector": {
+    "actuator_type": {
+      "options": {
+        "nc": "Normally closed (NC) – power on = open",
+        "no": "Normally open (NO) – power on = closed"
+      }
+    },
+    "heating_type": {
+      "options": {
+        "floor_concrete": "Floor heating in concrete (slow)",
+        "floor_light": "Floor heating, light build-up (wood or battens)",
+        "radiator": "Radiators",
+        "electric": "Electric heating"
+      }
+    }
+  },
   "entity": {
     "binary_sensor": {
       "problem": {

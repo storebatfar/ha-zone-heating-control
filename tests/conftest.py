@@ -3,12 +3,8 @@
 from __future__ import annotations
 
 from functools import partial
-from unittest.mock import Mock
 
 import pytest
-from homeassistant import config_entries
-from homeassistant.loader import async_get_integration
-from pytest_homeassistant_custom_component.common import mock_platform
 
 from custom_components import zone_heating_control
 from custom_components.zone_heating_control.system import SystemController
@@ -22,10 +18,6 @@ pytest_plugins = "pytest_homeassistant_custom_component"
 def auto_enable_custom_integrations(enable_custom_integrations):
     """Enable loading custom integrations in every test."""
     return
-
-
-class _StubFlow(config_entries.ConfigFlow):
-    VERSION = 1
 
 
 @pytest.fixture
@@ -46,10 +38,6 @@ def make_system(hass, hass_storage, rpcs, monkeypatch):
     )
 
     async def _make(zones, runtime=None, fresh=False, **data):
-        # Entry setup imports the config flow platform, which Task 11 adds.
-        await async_get_integration(hass, "zone_heating_control")
-        mock_platform(hass, "zone_heating_control.config_flow", Mock())
-        monkeypatch.setitem(config_entries.HANDLERS, "zone_heating_control", _StubFlow)
         entry = make_entry(hass, zones, **data)
         if not fresh:
             hass_storage[f"zone_heating_control.{entry.entry_id}"] = {
