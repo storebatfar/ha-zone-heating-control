@@ -44,6 +44,15 @@ SYSTEM_DEFAULTS: dict[str, Any] = {
     CONF_FROST_TEMP: None,
 }
 
+ZONE_DEFAULTS: dict[str, Any] = {
+    CONF_MIN_TEMP: 5,
+    CONF_MAX_TEMP: 30,
+    CONF_SETBACK: 2.0,
+    CONF_SCHEDULE: None,
+}
+
+STORAGE_VERSION = 1
+
 
 @dataclass(frozen=True)
 class HeatingPreset:
