@@ -161,10 +161,19 @@ How it works:
 - Every open pulse sent to a Shelly ends on the device by itself, even if Home Assistant
   dies in the middle of it. So a loop never stays open because HA vanished. It closes
   within one cycle and, after the timeout, the watchdog reopens it at the fallback share.
+  The exception: if the Shelly's RPC call fails, the integration falls back to the plain
+  switch service, and then Home Assistant closes the pulse itself. A 100 % pulse sent
+  that way has no timer on the device at all.
 - The script stands down and opens nothing when the heating season is off, when watch-only
   is on, and for zones that are switched off.
 - The script is set to start when the Shelly boots, so it also works after a power cut
   when HA does not come back.
+- If a heartbeat is not answered (the script was deleted, crashed or the Shelly was
+  reset), the integration installs the script again on the next pass. If the Shelly
+  stays silent for longer than the heartbeat timeout, a repair tells you. It clears
+  itself once the Shelly answers again.
+- If a Shelly gets a new IP address, the integration picks it up from the Shelly
+  integration after the first failed call. There is nothing to reconfigure.
 
 Good to know:
 
@@ -172,7 +181,11 @@ Good to know:
   exactly what the watchdog is for. After the timeout it keeps the house warm.
 - **It is removed when you delete the integration.** The scripts are deleted from every
   Shelly the integration used. They are also removed from a Shelly that no longer drives
-  any zone, and when you turn the watchdog setting off.
+  any zone, and when you turn the watchdog setting off. If a script can't be deleted
+  right away, the integration keeps sending it heartbeats, so it never takes over, and
+  tries to delete it again every minute. If the integration itself is deleted while a
+  script could not be removed, a repair names the Shelly so you can delete the
+  `zhc_watchdog` script by hand.
 - **It never touches your other scripts.** It only manages its own script, named
   `zhc_watchdog`, and its own settings entry.
 - **It uses one script slot per Shelly.** If a device has no free slot, a repair tells you
@@ -192,7 +205,12 @@ to relays or pump and no heartbeats, and the Shelly watchdogs stand down.
 
 - When you turn watch-only **on**, all loops are closed and the pump is turned off once,
   and then nothing more is sent.
-- When you turn it **off**, control starts at once.
+- When you turn it **off**, control starts at once. The loops count as closed at that
+  moment, so the pump waits its full start delay, and a zone that is near the end of
+  its pulse for this cycle stays closed until the next one instead of opening for less
+  than its shortest pulse.
+- Dead valve detection is paused while watch-only is on, because the integration is not
+  the one switching the relays.
 
 Use it to check the numbers against your old controller before you switch over.
 
@@ -217,7 +235,8 @@ frost protection is set, vacation never goes below it.
   itself at that time and the zones are warmed up before it, using each zone's own
   pre-heat time.
 - With no return date, vacation runs until you turn it off.
-- Turning vacation off clears the return date.
+- Turning vacation off clears the return date, so the next vacation starts without one
+  until you set a new date.
 
 ## Heating season
 
@@ -252,6 +271,7 @@ Reasons for the problem sensor:
 - `actuator`. A relay has been on for 2 minutes and its power is below 0.5 W. For
   normally closed valves it means open but not drawing power. For normally open valves
   it means it should be holding closed but is not drawing power. The relay is named.
+  This check is skipped in watch-only mode.
 - `relay`. A relay is unavailable. The zone's other relays keep working.
 
 Per system:
@@ -271,9 +291,13 @@ The integration raises these in **Settings > System > Repairs**:
 - **Some relays are not Shelly Gen2+ outputs.** Lists the relays that are switched with
   plain switch calls. If Home Assistant stops, an open loop on such a relay stays open,
   because only a Shelly Gen2+ ends its own pulse. Use Shelly Gen2+ relays where you can.
-- **The Shelly watchdog could not be installed.** Shows the error from the device, for
-  example no free script slot or the Shelly being offline. It tries again on the next
-  change or restart.
+- **The Shelly watchdog is not working.** The script could not be installed, or the
+  Shelly has not answered its heartbeat for longer than the heartbeat timeout. Shows the
+  error, for example no free script slot or the Shelly being offline. The integration
+  keeps trying every minute and clears the repair once the script works again.
+- **A Shelly still has the watchdog script.** Raised when you delete the integration and
+  a Shelly's `zhc_watchdog` script could not be deleted. It names the Shelly. Delete the
+  script in the Shelly's web page under Scripts, then ignore the repair.
 - **A Shelly output does not start safely after a power cut.** The output is not set to
   start switched off, or it has its own auto-on or auto-off timer. After a power cut a
   loop could stay open with no timer to close it. The fix asks you to confirm before it
@@ -291,17 +315,30 @@ The integration raises these in **Settings > System > Repairs**:
 - **The learned share is kept.** The controller's integral part, which holds the steady
   share a room needs, is kept per zone. It is dropped if it is older than 6 hours.
 - **Start-up waits.** Control starts only after Home Assistant has finished starting, and
-  zones start a few seconds apart. A zone that has no reading yet waits with its valves
-  closed instead of dropping to the fallback share.
+  zones start 20 seconds apart, so 12 zones take about 4 minutes to all be running. A
+  zone that has no reading yet waits with its valves closed instead of dropping to the
+  fallback share.
 - **Coming back from the watchdog.** When the heartbeat returns, the script stops
-  starting new pulses and lets the running one end. The integration runs its first cycle
-  at once and its commands win.
+  starting new pulses and lets the running one end. Each zone runs its first cycle as
+  soon as its turn in the start-up order comes, and its commands win.
 - **A Shelly that loses power.** It comes back with its outputs in their power-on state.
   Set that to off (the repair above does it). For normally closed valves that means
   closed until HA or the watchdog opens them. For normally open valves it means open,
   which errs on the warm side.
 - **The pump.** Its state is set on the first cycle after start. The run-on timer does
   not survive a restart and does not need to.
+
+## Relays the integration lets go of
+
+- **Delete a zone, or take a relay out of a zone,** and the integration closes that relay
+  once (off for normally closed valves and electric heaters, on for normally open
+  valves) and then leaves it alone.
+- **Delete the integration** and every relay it drove is closed the same way. Turn the
+  pump off yourself if it is on.
+- Relays that stay in a zone are not touched when the integration is reloaded or
+  disabled.
+- In watch-only mode nothing is closed, because the integration was not switching the
+  relays.
 
 ## Limitations
 
