@@ -40,7 +40,13 @@ from .const import (
 )
 from .device_check import find_bad_outputs, sync_issue
 from .pump import PumpLogic
-from .relays import GenericRelay, Relay, ShellyRelay, open_on_for
+from .relays import (
+    GenericRelay,
+    Relay,
+    ShellyRelay,
+    async_close_relays,
+    open_on_for,
+)
 from .shelly_discovery import (
     ShellyOutput,
     find_power_sensor,
@@ -148,6 +154,7 @@ class SystemController:
         self._pending_removal: set[str] = set()
         self._beat_failing_since: dict[str, datetime] = {}
         self._heartbeat_busy = False
+        self._unmanaged: dict[str, bool] = {}
 
     @property
     def watch_only(self) -> bool:
@@ -226,8 +233,11 @@ class SystemController:
             for sub in subentries
         }
         generic: list[str] = []
+        managed: dict[str, bool] = {}
         for sub in subentries:
             config = ZoneConfig.from_subentry(sub.subentry_id, sub.data)
+            open_on = open_on_for(self.settings.actuator, config.hydronic)
+            managed |= dict.fromkeys(config.relays, open_on)
             relays = [
                 self._build_relay(entity_id, config) for entity_id in config.relays
             ]
@@ -243,6 +253,12 @@ class SystemController:
                     for r in relays
                 },
             )
+        self._unmanaged = {
+            entity_id: open_on
+            for entity_id, open_on in self.runtime.managed_relays.items()
+            if entity_id not in managed
+        }
+        self.runtime.managed_relays = {**self._unmanaged, **managed}
         self._update_repair_issue(generic)
         self._arm_vacation_timer()
         self._start_watchdogs()
@@ -336,6 +352,7 @@ class SystemController:
 
     async def _async_hass_started(self, _hass: HomeAssistant) -> None:
         self._unsub_started = None
+        await self._async_close_unmanaged()
         now = dt_util.utcnow()
         for zone in self.zones.values():
             runtime = zone.runtime
@@ -352,6 +369,16 @@ class SystemController:
         self.entry.async_create_background_task(
             self.hass, self._async_check_outputs(), "shelly output check"
         )
+
+    async def _async_close_unmanaged(self) -> None:
+        if not self._unmanaged:
+            return
+        if not self.watch_only:
+            await async_close_relays(self.hass, self._unmanaged)
+        for entity_id in self._unmanaged:
+            self.runtime.managed_relays.pop(entity_id, None)
+        self._unmanaged = {}
+        self._store.schedule_save(self.runtime)
 
     async def _async_check_outputs(self) -> None:
         for mac in self._watchdog_macs():

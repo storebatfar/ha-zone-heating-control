@@ -9,6 +9,7 @@ from homeassistant.core import CoreState
 from homeassistant.helpers import issue_registry as ir
 from homeassistant.util import dt as dt_util
 
+from custom_components import zone_heating_control
 from custom_components.zone_heating_control.const import DOMAIN
 from custom_components.zone_heating_control.shelly_rpc import ShellyRpcError
 from custom_components.zone_heating_control.target import Mode
@@ -406,3 +407,125 @@ async def test_device_error_keeps_the_client(hass, make_system, rpcs):
     await system.zones["stue"].async_recalculate()
     await system.zones["stue"].async_recalculate()
     assert hosts == []
+
+
+def gang(hass, relays: tuple[str, ...] = ("switch.gang",), **extra):
+    for relay in relays:
+        add_generic_switch(hass, relay)
+    set_temp(hass, "sensor.gang", 20.0)
+    return zone_data("Gang", relays, ("sensor.gang",), subentry_id="gang", **extra)
+
+
+async def test_deleted_zone_closes_its_relay(hass, make_system, freezer):
+    calls = await register_switch_services(hass)
+    entry, _ = await make_system([stue(hass), gang(hass)])
+    await advance(hass, freezer, 20)
+    assert ("turn_on", "switch.gang") in calls
+    calls.clear()
+    hass.config_entries.async_remove_subentry(entry, "gang")
+    await hass.async_block_till_done()
+    assert calls == [("turn_off", "switch.gang")]
+    assert set(entry.runtime_data.runtime.managed_relays) == {"switch.stue"}
+
+
+async def test_deleted_zone_closes_a_normally_open_loop(hass, make_system):
+    calls = await register_switch_services(hass)
+    entry, _ = await make_system([stue(hass), gang(hass)], actuator_type="no")
+    calls.clear()
+    hass.config_entries.async_remove_subentry(entry, "gang")
+    await hass.async_block_till_done()
+    assert calls == [("turn_on", "switch.gang")]
+
+
+async def test_relay_removed_from_zone_is_closed(hass, make_system):
+    calls = await register_switch_services(hass)
+    entry, _ = await make_system([gang(hass, ("switch.gang", "switch.gang2"))])
+    calls.clear()
+    sub = entry.subentries["gang"]
+    hass.config_entries.async_update_subentry(
+        entry, sub, data={**sub.data, "relays": ["switch.gang"]}
+    )
+    await hass.async_block_till_done()
+    assert ("turn_off", "switch.gang2") in calls
+    assert ("turn_off", "switch.gang") not in calls
+    assert entry.runtime_data.runtime.managed_relays == {"switch.gang": True}
+
+
+async def test_unmanaged_relay_is_left_alone_in_watch_only(hass, make_system):
+    calls = await register_switch_services(hass)
+    _, system = await make_system(
+        [stue(hass)],
+        runtime={"watch_only": True, "managed_relays": {"switch.gang": True}},
+    )
+    assert calls == []
+    assert set(system.runtime.managed_relays) == {"switch.stue"}
+
+
+async def test_unmanaged_relay_waits_for_ha_started(hass, make_system):
+    calls = await register_switch_services(hass)
+    add_generic_switch(hass, "switch.old", "on")
+    hass.set_state(CoreState.starting)
+    _, system = await make_system(
+        [stue(hass)], runtime={"managed_relays": {"switch.old": True}}
+    )
+    assert calls == []
+    assert "switch.old" in system.runtime.managed_relays
+    hass.bus.async_fire(EVENT_HOMEASSISTANT_STARTED)
+    await hass.async_block_till_done()
+    assert calls == [("turn_off", "switch.old")]
+
+
+async def test_removing_the_entry_closes_every_relay(
+    hass, make_system, rpcs, monkeypatch
+):
+    calls = await register_switch_services(hass)
+    add_generic_switch(hass, "switch.ovn")
+    set_temp(hass, "sensor.ovn", 20.0)
+    ovn = zone_data("Ovn", ("switch.ovn",), ("sensor.ovn",), heating_type="electric")
+    entry, _ = await make_system(
+        [stue(hass), gang(hass), ovn],
+        actuator_type="no",
+        runtime={"managed_relays": {"switch.old": False}},
+    )
+    monkeypatch.setattr(
+        zone_heating_control, "_remove_rpc_factory", lambda hass, output: rpcs[MAC]
+    )
+    calls.clear()
+    assert await hass.config_entries.async_remove(entry.entry_id)
+    await hass.async_block_till_done()
+    assert sorted(calls) == [
+        ("turn_off", "switch.ovn"),
+        ("turn_on", "switch.gang"),
+        ("turn_on", "switch.stue"),
+    ]
+
+
+async def test_removing_the_entry_closes_recorded_leftovers(
+    hass, make_system, rpcs, monkeypatch
+):
+    calls = await register_switch_services(hass)
+    hass.set_state(CoreState.starting)
+    entry, _ = await make_system(
+        [stue(hass)], runtime={"managed_relays": {"switch.old": False}}
+    )
+    monkeypatch.setattr(
+        zone_heating_control, "_remove_rpc_factory", lambda hass, output: rpcs[MAC]
+    )
+    assert await hass.config_entries.async_remove(entry.entry_id)
+    await hass.async_block_till_done()
+    assert sorted(calls) == [("turn_off", "switch.stue"), ("turn_on", "switch.old")]
+
+
+async def test_removing_a_watch_only_entry_sends_nothing(
+    hass, make_system, rpcs, monkeypatch
+):
+    calls = await register_switch_services(hass)
+    entry, _ = await make_system([stue(hass), gang(hass)], fresh=True)
+    monkeypatch.setattr(
+        zone_heating_control,
+        "_remove_rpc_factory",
+        lambda hass, output: FakeShellyRpc(),
+    )
+    assert await hass.config_entries.async_remove(entry.entry_id)
+    await hass.async_block_till_done()
+    assert calls == []

@@ -51,6 +51,17 @@ def _load_watchdog_macs(data: Mapping[str, Any]) -> set[str]:
     return {mac for mac in value if isinstance(mac, str)}
 
 
+def _load_managed_relays(data: Mapping[str, Any]) -> dict[str, bool]:
+    value = data.get("managed_relays")
+    if not isinstance(value, Mapping):
+        return {}
+    return {
+        entity_id: open_on
+        for entity_id, open_on in value.items()
+        if isinstance(entity_id, str) and isinstance(open_on, bool)
+    }
+
+
 @dataclass
 class ZoneRuntime:
     target: float = DEFAULT_TARGET
@@ -86,6 +97,7 @@ class SystemRuntime:
     vacation_target: float = DEFAULT_VACATION_TARGET
     vacation_return: datetime | None = None
     watchdog_macs: set[str] = field(default_factory=set)
+    managed_relays: dict[str, bool] = field(default_factory=dict)
     zones: dict[str, ZoneRuntime] = field(default_factory=dict)
 
     def to_dict(self) -> dict[str, Any]:
@@ -96,6 +108,7 @@ class SystemRuntime:
             "vacation_target": self.vacation_target,
             "vacation_return": _dump_dt(self.vacation_return),
             "watchdog_macs": sorted(self.watchdog_macs),
+            "managed_relays": dict(sorted(self.managed_relays.items())),
             "zones": {zid: zone.to_dict() for zid, zone in self.zones.items()},
         }
 
@@ -112,6 +125,7 @@ class SystemRuntime:
             ),
             vacation_return=_load_dt(data.get("vacation_return")),
             watchdog_macs=_load_watchdog_macs(data),
+            managed_relays=_load_managed_relays(data),
             zones={
                 zid: ZoneRuntime.from_dict(zone)
                 for zid, zone in (zones.items() if isinstance(zones, Mapping) else ())

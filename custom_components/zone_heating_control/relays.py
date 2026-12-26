@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import logging
 from abc import ABC, abstractmethod
+from collections.abc import Mapping
 
 from homeassistant.const import STATE_UNAVAILABLE, STATE_UNKNOWN
 from homeassistant.core import HomeAssistant
@@ -17,6 +18,14 @@ _LOGGER = logging.getLogger(__name__)
 
 def open_on_for(actuator_type: str, hydronic: bool) -> bool:
     return not (hydronic and actuator_type == ACTUATOR_NO)
+
+
+async def async_close_relays(hass: HomeAssistant, relays: Mapping[str, bool]) -> None:
+    for entity_id, open_on in relays.items():
+        try:
+            await GenericRelay(hass, entity_id, open_on).close()
+        except Exception as err:  # noqa: BLE001
+            _LOGGER.warning("Could not close %s: %s", entity_id, err)
 
 
 class Relay(ABC):

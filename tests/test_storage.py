@@ -126,3 +126,17 @@ def test_watchdog_macs_load_tolerantly():
         "A",
         "B",
     ]
+
+
+def test_managed_relays_load_tolerantly():
+    assert SystemRuntime.from_dict({}).managed_relays == {}
+    assert SystemRuntime.from_dict({"managed_relays": None}).managed_relays == {}
+    assert (
+        SystemRuntime.from_dict({"managed_relays": ["switch.a"]}).managed_relays == {}
+    )
+    assert SystemRuntime.from_dict(
+        {"managed_relays": {"switch.a": False, "switch.b": "yes", 3: True}}
+    ).managed_relays == {"switch.a": False}
+    assert SystemRuntime(managed_relays={"switch.a": True}).to_dict()[
+        "managed_relays"
+    ] == {"switch.a": True}

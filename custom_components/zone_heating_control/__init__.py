@@ -10,8 +10,17 @@ from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 
-from .const import CONF_RELAYS, DOMAIN, SUBENTRY_ZONE
+from .const import (
+    ACTUATOR_NC,
+    CONF_ACTUATOR,
+    CONF_HEATING_TYPE,
+    CONF_RELAYS,
+    DOMAIN,
+    PRESETS,
+    SUBENTRY_ZONE,
+)
 from .device_check import issue_id as output_config_issue_id
+from .relays import async_close_relays, open_on_for
 from .shelly_discovery import ShellyOutput, find_shelly_device, find_shelly_output
 from .shelly_rpc import ShellyRpc
 from .storage import RuntimeStore
@@ -62,14 +71,20 @@ async def async_remove_entry(
     hass: HomeAssistant, entry: ZoneHeatingConfigEntry
 ) -> None:
     store = RuntimeStore(hass, entry.entry_id)
-    recorded = (await store.load()).watchdog_macs
+    runtime = await store.load()
+    recorded = runtime.watchdog_macs
     await store.remove()
     ir.async_delete_issue(hass, DOMAIN, f"non_shelly_{entry.entry_id}")
+    actuator = {**entry.data, **entry.options}.get(CONF_ACTUATOR, ACTUATOR_NC)
+    relays = dict(runtime.managed_relays)
     outputs: dict[str, ShellyOutput] = {}
     for sub in entry.subentries.values():
         if sub.subentry_type != SUBENTRY_ZONE:
             continue
+        preset = PRESETS.get(sub.data.get(CONF_HEATING_TYPE, ""))
+        open_on = open_on_for(actuator, preset is None or preset.hydronic)
         for entity_id in sub.data.get(CONF_RELAYS, []):
+            relays[entity_id] = open_on
             output = find_shelly_output(hass, entity_id)
             if output is not None:
                 outputs.setdefault(output.mac, output)
@@ -87,6 +102,8 @@ async def async_remove_entry(
         if not removed and mac in recorded:
             device = outputs[mac].host if mac in outputs else mac
             raise_leftover_issue(hass, mac, device)
+    if not runtime.watch_only:
+        await async_close_relays(hass, relays)
 
 
 def _remove_rpc_factory(hass: HomeAssistant, output: ShellyOutput) -> ShellyRpc:
