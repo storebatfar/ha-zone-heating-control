@@ -102,6 +102,7 @@ class ShellyRpc:
             "username": "admin",
             "nonce": int(nonce) if nonce.isdigit() else nonce,
             "cnonce": cnonce,
+            "nc": 1,
             "response": response,
             "algorithm": "SHA-256",
         }

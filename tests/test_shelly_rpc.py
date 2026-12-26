@@ -90,6 +90,7 @@ async def test_digest_retry_sends_auth(hass, aioclient_mock):
     assert auth["realm"] == REALM
     assert auth["nonce"] == 1700000000
     assert isinstance(auth["cnonce"], int)
+    assert auth["nc"] == 1
 
     ha1 = _sha256(f"admin:{REALM}:pw")
     ha2 = _sha256("dummy_method:dummy_uri")
