@@ -51,6 +51,13 @@ def test_danish_entity_names():
     assert entity["datetime"]["vacation_return"]["name"] == "Ferie slutter"
     assert entity["sensor"]["share"]["name"] == "Andel"
     assert entity["binary_sensor"]["problem"]["name"] == "Problem"
+    assert entity["binary_sensor"]["loop_open"]["name"] == "Sløjfe åben"
+
+
+def test_loop_open_sensor_name_is_plain_english():
+    for name in ("strings.json", "translations/en.json"):
+        sensors = _load(PACKAGE / name)["entity"]["binary_sensor"]
+        assert sensors["loop_open"]["name"] == "Loop open"
 
 
 def test_diagnostic_sensor_names_match_the_zone_form_labels():

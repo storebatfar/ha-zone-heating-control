@@ -75,6 +75,7 @@ class ZoneController:
         self.share = 0.0
         self.is_open = False
         self.open_since: datetime | None = None
+        self._open_until: datetime | None = None
         self.problems: dict[str, list[str]] = {}
 
         self._lock = asyncio.Lock()
@@ -132,6 +133,34 @@ class ZoneController:
     @property
     def waiting_for_readings(self) -> bool:
         return self._running and not self._had_reading and "sensor" not in self.problems
+
+    @property
+    def open_until(self) -> datetime | None:
+        if not self.is_open or self._on_off_active:
+            return None
+        return self._open_until
+
+    @property
+    def next_opening(self) -> datetime | None:
+        if (
+            not self._running
+            or self._onoff is not None
+            or self._cycle_start is None
+            or self.result.target is None
+        ):
+            return None
+        return self._cycle_start + timedelta(seconds=self._config.cycle_s)
+
+    def relay_states(self) -> dict[str, str]:
+        states = {}
+        for relay in self._relays:
+            state = relay.state()
+            if state is None:
+                states[relay.entity_id] = "unavailable"
+            else:
+                is_open = (state == STATE_ON) == relay.open_on
+                states[relay.entity_id] = "open" if is_open else "closed"
+        return states
 
     def add_listener(self, cb: Callable[[], None]) -> Callable[[], None]:
         self._listeners.append(cb)
@@ -598,6 +627,7 @@ class ZoneController:
             return
 
         full = open_s >= cycle_s
+        self._open_until = self._cycle_start + timedelta(seconds=min(open_s, cycle_s))
         if full:
             seconds = cycle_s + SHELLY_FULL_PULSE_MARGIN_S - elapsed
         else:
@@ -661,6 +691,7 @@ class ZoneController:
             self._switched_at = dt_util.utcnow()
         self.is_open = False
         self.open_since = None
+        self._open_until = None
 
     async def _send(
         self, action: Callable[[Relay], Awaitable[None]], *, force: bool = False

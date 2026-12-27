@@ -388,6 +388,9 @@
     "binary_sensor": {
       "problem": {
         "name": "Problem"
+      },
+      "loop_open": {
+        "name": "Loop open"
       }
     },
     "datetime": {

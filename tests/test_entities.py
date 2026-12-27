@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 from zoneinfo import ZoneInfo
 
 import pytest
@@ -37,6 +37,7 @@ async def test_setup_creates_entities_per_zone_and_system(hass, make_system):
         "climate.stue",
         "sensor.stue_share",
         "binary_sensor.stue_problem",
+        "binary_sensor.stue_loop_open",
         *SYSTEM_ENTITIES,
     ):
         assert hass.states.get(entity_id) is not None, entity_id
@@ -55,6 +56,9 @@ async def test_setup_creates_entities_per_zone_and_system(hass, make_system):
     assert climate.device_id == zone_device.id
     assert entities.async_get("sensor.stue_share").config_subentry_id == "stue"
     assert entities.async_get("binary_sensor.stue_problem").config_subentry_id == "stue"
+    loop_open = entities.async_get("binary_sensor.stue_loop_open")
+    assert loop_open.config_subentry_id == "stue"
+    assert loop_open.unique_id == "stue_loop_open"
     for entity_id in SYSTEM_ENTITIES:
         entry = entities.async_get(entity_id)
         assert entry.config_subentry_id is None
@@ -176,6 +180,116 @@ async def test_problem_sensor_lists_reasons_and_relays(hass, make_system):
     assert state.attributes["device_class"] == "problem"
     assert state.attributes["reasons"] == ["relay"]
     assert state.attributes["relays"] == ["switch.stue"]
+
+
+async def test_loop_open_follows_real_relays(hass, make_system):
+    await setup_stue(make_system, hass)
+    state = hass.states.get("binary_sensor.stue_loop_open")
+    assert state.state == "off"
+    assert state.attributes["device_class"] == "opening"
+    hass.states.async_set("switch.stue", "on")
+    await hass.async_block_till_done()
+    assert hass.states.get("binary_sensor.stue_loop_open").state == "on"
+    hass.states.async_set("switch.stue", "off")
+    await hass.async_block_till_done()
+    assert hass.states.get("binary_sensor.stue_loop_open").state == "off"
+
+
+async def test_loop_open_uses_the_actuator_polarity(hass, make_system):
+    add_shelly_switch(hass, "switch.stue", MAC, 0)
+    set_temp(hass, "sensor.stue", 20.0)
+    await make_system([zone_data(subentry_id="stue")], actuator_type="no")
+    hass.states.async_set("switch.stue", "on")
+    await hass.async_block_till_done()
+    assert hass.states.get("binary_sensor.stue_loop_open").state == "off"
+    hass.states.async_set("switch.stue", "off")
+    await hass.async_block_till_done()
+    assert hass.states.get("binary_sensor.stue_loop_open").state == "on"
+
+
+async def test_loop_open_off_in_test_mode(hass, make_system):
+    _, system = await setup_stue(make_system, hass, watch_only=True)
+    hass.states.async_set("switch.stue", "on")
+    await hass.async_block_till_done()
+    state = hass.states.get("binary_sensor.stue_loop_open")
+    assert state.state == "off"
+    assert state.attributes["test_mode"] is True
+    assert state.attributes["open_until"] is None
+    await system.async_set_watch_only(False)
+    await hass.async_block_till_done()
+    state = hass.states.get("binary_sensor.stue_loop_open")
+    assert state.state == "on"
+    assert state.attributes["test_mode"] is False
+
+
+async def test_loop_open_attributes(hass, make_system, freezer):
+    freezer.move_to("2026-12-27 12:00:00+00:00")
+    add_shelly_switch(hass, "switch.stue", MAC, 0)
+    add_shelly_switch(hass, "switch.stue_2", MAC, 1)
+    add_shelly_switch(hass, "switch.stue_3", MAC, 2)
+    set_temp(hass, "sensor.stue", 20.0)
+    await make_system(
+        [
+            zone_data(
+                subentry_id="stue",
+                relays=("switch.stue", "switch.stue_2", "switch.stue_3"),
+            )
+        ],
+        runtime={"watch_only": False},
+    )
+    hass.states.async_set("switch.stue", "on")
+    hass.states.async_set("switch.stue_3", "unavailable")
+    await hass.async_block_till_done()
+    state = hass.states.get("binary_sensor.stue_loop_open")
+    assert state.attributes["relays"] == {
+        "switch.stue": "open",
+        "switch.stue_2": "closed",
+        "switch.stue_3": "unavailable",
+    }
+    assert state.attributes["open_until"] == datetime(2026, 12, 27, 12, 12, tzinfo=UTC)
+    assert state.attributes["next_opening"] == datetime(
+        2026, 12, 27, 12, 30, tzinfo=UTC
+    )
+    assert state.attributes["test_mode"] is False
+
+
+async def test_loop_open_any_relay_disagreement_shows_on(hass, make_system):
+    add_shelly_switch(hass, "switch.stue", MAC, 0)
+    add_shelly_switch(hass, "switch.stue_2", MAC, 1)
+    set_temp(hass, "sensor.stue", 20.0)
+    await make_system(
+        [zone_data(subentry_id="stue", relays=("switch.stue", "switch.stue_2"))]
+    )
+    hass.states.async_set("switch.stue", "on")
+    hass.states.async_set("switch.stue_2", "off")
+    await hass.async_block_till_done()
+    state = hass.states.get("binary_sensor.stue_loop_open")
+    assert state.state == "on"
+    assert state.attributes["relays"] == {
+        "switch.stue": "open",
+        "switch.stue_2": "closed",
+    }
+
+
+async def test_loop_open_is_unknown_when_no_relay_reads(hass, make_system):
+    await setup_stue(make_system, hass)
+    hass.states.async_set("switch.stue", "unavailable")
+    await hass.async_block_till_done()
+    state = hass.states.get("binary_sensor.stue_loop_open")
+    assert state.state == "unknown"
+    assert state.attributes["relays"] == {"switch.stue": "unavailable"}
+
+
+async def test_loop_open_has_no_times_for_a_simple_zone(hass, make_system):
+    add_shelly_switch(hass, "switch.stue", MAC, 0)
+    set_temp(hass, "sensor.stue", 20.0)
+    await make_system([zone_data(subentry_id="stue", control_mode="simple")])
+    hass.states.async_set("switch.stue", "on")
+    await hass.async_block_till_done()
+    state = hass.states.get("binary_sensor.stue_loop_open")
+    assert state.state == "on"
+    assert state.attributes["open_until"] is None
+    assert state.attributes["next_opening"] is None
 
 
 async def test_vacation_entities_drive_the_system(hass, make_system):
