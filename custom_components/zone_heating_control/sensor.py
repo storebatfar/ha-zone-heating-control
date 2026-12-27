@@ -204,6 +204,21 @@ class ZoneNextChangeSensor(ZoneEntity, SensorEntity):
 
 
 WEEKDAY_KEYS = ("mon", "tue", "wed", "thu", "fri", "sat", "sun")
+MONTH_KEYS = (
+    "jan",
+    "feb",
+    "mar",
+    "apr",
+    "may",
+    "jun",
+    "jul",
+    "aug",
+    "sep",
+    "oct",
+    "nov",
+    "dec",
+)
+DATE_FROM_DAYS = 7
 
 
 class ZoneScheduleText(ZoneEntity, SensorEntity):
@@ -228,6 +243,8 @@ class ZoneScheduleText(ZoneEntity, SensorEntity):
 
     @property
     def native_value(self) -> str:
+        if self.zone.result.mode is Mode.FROST:
+            return self._texts["schedule_frost.message"]
         if self.zone.change_status == "off":
             return self._texts["schedule_off.message"]
         change = self.zone.shown_change
@@ -243,6 +260,12 @@ class ZoneScheduleText(ZoneEntity, SensorEntity):
             key = "schedule_today"
         elif at.date() == today + timedelta(days=1):
             key = "schedule_tomorrow"
+        elif (at.date() - today).days >= DATE_FROM_DAYS:
+            key = "schedule_date"
+            values["day"] = str(at.day)
+            values["month"] = self._texts[
+                f"month_short_{MONTH_KEYS[at.month - 1]}.message"
+            ]
         else:
             key = "schedule_weekday"
             values["weekday"] = self._texts[

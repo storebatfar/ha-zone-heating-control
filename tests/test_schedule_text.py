@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
 
 import pytest
@@ -112,7 +112,7 @@ async def test_schedule_weekday_short_names(
     hass, make_system, freezer, language, monday, sunday
 ):
     await setup(
-        make_system, hass, freezer, datetime(2027, 1, 4, 10, 0, tzinfo=CPH), language
+        make_system, hass, freezer, datetime(2027, 1, 5, 10, 0, tzinfo=CPH), language
     )
     for day, name in ((11, monday), (10, sunday)):
         await vacation_until(hass, datetime(2027, 1, day, 17, 0, tzinfo=CPH))
@@ -270,3 +270,49 @@ async def test_next_change_status_is_nothing_scheduled_without_intervals(
     change = next_change(hass)
     assert change.state == "unknown"
     assert change.attributes["status"] == "nothing_scheduled"
+
+
+@pytest.mark.parametrize(
+    ("language", "days", "expected"),
+    [
+        ("en", 6, "Sun 17:00 → 21 °C"),
+        ("da", 6, "søn. kl. 17:00 → 21 °C"),
+        ("en", 7, "Jan 11 17:00 → 21 °C"),
+        ("da", 7, "d. 11/1 kl. 17:00 → 21 °C"),
+        ("en", 30, "Feb 3 17:00 → 21 °C"),
+        ("da", 30, "d. 3/2 kl. 17:00 → 21 °C"),
+    ],
+)
+async def test_schedule_shows_a_date_from_seven_days_out(
+    hass, make_system, freezer, language, days, expected
+):
+    await setup(
+        make_system, hass, freezer, datetime(2027, 1, 4, 10, 0, tzinfo=CPH), language
+    )
+    back = datetime(2027, 1, 4, 17, 0, tzinfo=CPH) + timedelta(days=days)
+    await vacation_until(hass, back)
+    assert schedule(hass).state == expected
+
+
+@pytest.mark.parametrize(
+    ("language", "expected"), [("en", "Frost protection"), ("da", "Frostsikring")]
+)
+async def test_schedule_says_frost_protection_while_it_heats(
+    hass, make_system, freezer, language, expected
+):
+    hass.config.language = language
+    await hass.config.async_set_time_zone("Europe/Copenhagen")
+    freezer.move_to(datetime(2027, 1, 4, 10, 0, tzinfo=CPH))
+    add_shelly_switch(hass, "switch.stue", MAC, 0)
+    set_temp(hass, "sensor.stue", 4.0)
+    await make_system(
+        [zone_data(subentry_id="stue", intervals=EVENINGS)], frost_temp=5.0
+    )
+    await hass.services.async_call(
+        "climate",
+        "set_hvac_mode",
+        {"entity_id": "climate.stue", "hvac_mode": "off"},
+        blocking=True,
+    )
+    assert schedule(hass).state == expected
+    assert next_change(hass).attributes["status"] == "off"
