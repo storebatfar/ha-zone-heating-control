@@ -184,10 +184,12 @@ class _SystemSteps:
     def _electric(self) -> bool:
         return self._data[CONF_SYSTEM_HEATING_TYPE] == ELECTRIC
 
+    def _skip_water_steps(self) -> bool:
+        return self._electric()
+
     async def _after_type(self, user_input: dict[str, Any]) -> Any:
         self._data[CONF_SYSTEM_HEATING_TYPE] = user_input[CONF_SYSTEM_HEATING_TYPE]
-        if self._electric():
-            self._data[CONF_ACTUATOR] = ACTUATOR_NC
+        if self._skip_water_steps():
             return await self.async_step_control()
         return await self.async_step_valves()
 
@@ -209,8 +211,7 @@ class _SystemSteps:
     async def async_step_control(self, user_input: dict[str, Any] | None = None) -> Any:
         if user_input is not None:
             self._data[CONF_DEFAULT_MODE] = user_input[CONF_DEFAULT_MODE]
-            if self._electric():
-                self._data[CONF_PUMP] = None
+            if self._skip_water_steps():
                 return await self.async_step_safety()
             return await self.async_step_pump()
         # hassfest allows no free-text keys under config/options, so the
@@ -376,6 +377,13 @@ class ZoneHeatingOptionsFlow(_SystemSteps, OptionsFlow):
             for relay in sub.data[CONF_RELAYS]
         }
 
+    def _skip_water_steps(self) -> bool:
+        return self._electric() and not any(
+            _hydronic(sub.data)
+            for sub in self.config_entry.subentries.values()
+            if sub.subentry_type == SUBENTRY_ZONE
+        )
+
     async def async_step_init(self, user_input: dict[str, Any] | None = None) -> Any:
         if user_input is not None:
             return await self._after_type(user_input)
@@ -450,6 +458,7 @@ class ZoneSubentryFlow(ConfigSubentryFlow):
             )
             if not errors:
                 data = {**self._zone, CONF_INTERVALS: stored}
+                self._ensure_valve_type(data)
                 if self._subentry is None:
                     return self.async_create_entry(title=data[CONF_NAME], data=data)
                 return self.async_update_and_abort(
@@ -470,6 +479,19 @@ class ZoneSubentryFlow(ConfigSubentryFlow):
             errors=errors,
             description_placeholders=placeholders or None,
         )
+
+    def _ensure_valve_type(self, zone: Mapping[str, Any]) -> None:
+        entry = self._get_entry()
+        if not _hydronic(zone) or {**entry.data, **entry.options}.get(CONF_ACTUATOR):
+            return
+        self.hass.config_entries.async_update_entry(
+            entry, data={**entry.data, CONF_ACTUATOR: ACTUATOR_NC}
+        )
+
+
+def _hydronic(zone: Mapping[str, Any]) -> bool:
+    preset = PRESETS.get(zone.get(CONF_HEATING_TYPE, ""))
+    return preset is None or preset.hydronic
 
 
 def _matches(value: Any, preset: HeatingPreset | None, key: str) -> bool:

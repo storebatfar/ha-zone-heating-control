@@ -84,7 +84,7 @@
           "system_heating_type": "Hvad varmer dit hjem op?"
         },
         "data_description": {
-          "system_heating_type": "Vælg \"En blanding\", hvis rummene er forskellige, for eksempel gulvvarme nedenunder og radiatorer ovenpå. Med elvarme springes skærmene om ventiler og pumpe over."
+          "system_heating_type": "Vælg \"En blanding\", hvis rummene er forskellige, for eksempel gulvvarme nedenunder og radiatorer ovenpå. Med elvarme springes skærmene om ventiler og pumpe over, medmindre en zone bruger vandbåren varme."
         }
       },
       "valves": {
@@ -176,7 +176,7 @@
             "name": "For eksempel Stue.",
             "sensors": "Én eller flere. Zonen følger deres gennemsnit.",
             "relays": "Kontakterne der åbner og lukker zonens sløjfer. Et relæ kan kun høre til én zone.",
-            "heating_type": "Giver fornuftige startværdier for, hvor hurtigt zonen reagerer. Se tabellen ovenfor.",
+            "heating_type": "Giver fornuftige startværdier for, hvor hurtigt zonen reagerer. Se tabellen ovenfor. Ved vandbåren varme indstilles ventiltypen (NC/NO) og cirkulationspumpen for hele anlægget, under Konfigurer på integrationen.",
             "control_mode": "Brug anlæggets standard, medmindre rummet har brug for noget andet, for eksempel Simpel i en garage.",
             "min_temp": "Måltemperaturen kan ikke sættes lavere end dette.",
             "max_temp": "Måltemperaturen kan ikke sættes højere end dette."
@@ -224,7 +224,7 @@
             "name": "For eksempel Stue.",
             "sensors": "Én eller flere. Zonen følger deres gennemsnit.",
             "relays": "Kontakterne der åbner og lukker zonens sløjfer. Et relæ kan kun høre til én zone.",
-            "heating_type": "Giver fornuftige startværdier for, hvor hurtigt zonen reagerer. Se tabellen ovenfor.",
+            "heating_type": "Giver fornuftige startværdier for, hvor hurtigt zonen reagerer. Se tabellen ovenfor. Ved vandbåren varme indstilles ventiltypen (NC/NO) og cirkulationspumpen for hele anlægget, under Konfigurer på integrationen.",
             "control_mode": "Brug anlæggets standard, medmindre rummet har brug for noget andet, for eksempel Simpel i en garage.",
             "min_temp": "Måltemperaturen kan ikke sættes lavere end dette.",
             "max_temp": "Måltemperaturen kan ikke sættes højere end dette."

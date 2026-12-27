@@ -71,7 +71,9 @@ First you set up the system (the whole house, or one manifold), then you add zon
 
 ### 2. Valve heads
 
-Skipped for electric heating. See
+Skipped for electric heating, except under **Configure** when a zone uses water-based
+heating. Then the screen shows the value in use, so a zone's valves are never switched
+the wrong way round. See
 [Normally closed or normally open](#normally-closed-or-normally-open).
 
 ### 3. Default control mode
@@ -82,7 +84,8 @@ the heating type you chose. See [Which mode should I choose?](#which-mode-should
 
 ### 4. Circulation pump
 
-Skipped for electric heating. Turn on **I have a circulation pump to control** if Home
+Skipped for electric heating, in the same way as the valve heads (a stored pump is kept).
+Turn on **I have a circulation pump to control** if Home
 Assistant should switch a pump on whenever a loop is open. Leave it off if the pump runs
 by itself or the heat pump controls it. If you turn it on, the next screen asks for:
 

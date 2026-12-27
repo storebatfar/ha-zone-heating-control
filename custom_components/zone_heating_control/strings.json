@@ -84,7 +84,7 @@
           "system_heating_type": "What heats your home?"
         },
         "data_description": {
-          "system_heating_type": "Choose \"A mix\" if the rooms differ, for example floor heating downstairs and radiators upstairs. Electric heating skips the valve and pump screens."
+          "system_heating_type": "Choose \"A mix\" if the rooms differ, for example floor heating downstairs and radiators upstairs. Electric heating skips the valve and pump screens, unless a zone uses water-based heating."
         }
       },
       "valves": {
@@ -176,7 +176,7 @@
             "name": "For example Living room.",
             "sensors": "One or more. The zone follows their average.",
             "relays": "The switches that open and close this zone's loops. A relay can only belong to one zone.",
-            "heating_type": "Sets sensible starting values for how fast the zone reacts. See the table above.",
+            "heating_type": "Sets sensible starting values for how fast the zone reacts. See the table above. For water-based heating, the valve type (NC/NO) and the circulation pump are set for the whole system, under Configure on the integration.",
             "control_mode": "Use the system default unless this room needs something else, for example Simple in a garage.",
             "min_temp": "The target temperature cannot be set lower than this.",
             "max_temp": "The target temperature cannot be set higher than this."
@@ -224,7 +224,7 @@
             "name": "For example Living room.",
             "sensors": "One or more. The zone follows their average.",
             "relays": "The switches that open and close this zone's loops. A relay can only belong to one zone.",
-            "heating_type": "Sets sensible starting values for how fast the zone reacts. See the table above.",
+            "heating_type": "Sets sensible starting values for how fast the zone reacts. See the table above. For water-based heating, the valve type (NC/NO) and the circulation pump are set for the whole system, under Configure on the integration.",
             "control_mode": "Use the system default unless this room needs something else, for example Simple in a garage.",
             "min_temp": "The target temperature cannot be set lower than this.",
             "max_temp": "The target temperature cannot be set higher than this."

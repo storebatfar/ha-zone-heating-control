@@ -371,8 +371,13 @@ async def test_options_flow_saves_to_options(hass):
     assert settings.default_mode == "simple"
 
 
-async def test_options_flow_switch_to_electric_drops_pump(hass):
-    entry = make_entry(hass, [], pump_switch="switch.pump", actuator_type="no")
+async def test_options_flow_electric_with_only_electric_zones_keeps_stored(hass):
+    entry = make_entry(
+        hass,
+        [zone_data(heating_type="electric")],
+        pump_switch="switch.pump",
+        actuator_type="no",
+    )
     with patch(
         "custom_components.zone_heating_control.async_setup_entry", return_value=True
     ):
@@ -386,8 +391,63 @@ async def test_options_flow_switch_to_electric_drops_pump(hass):
         )
         assert result["step_id"] == "safety"
         await hass.config_entries.options.async_configure(result["flow_id"], SAFETY)
-    assert entry.options[CONF_PUMP] is None
-    assert entry.options[CONF_ACTUATOR] == "nc"
+    assert entry.options[CONF_PUMP] == "switch.pump"
+    assert entry.options[CONF_ACTUATOR] == "no"
+
+
+async def test_options_flow_electric_with_a_water_zone_asks_for_valves_and_pump(
+    hass,
+):
+    entry = make_entry(
+        hass,
+        [zone_data(), zone_data("Garage", ("switch.g",), heating_type="electric")],
+        pump_switch="switch.pump",
+        actuator_type="no",
+    )
+    with patch(
+        "custom_components.zone_heating_control.async_setup_entry", return_value=True
+    ):
+        result = await hass.config_entries.options.async_init(entry.entry_id)
+        result = await hass.config_entries.options.async_configure(
+            result["flow_id"], {CONF_SYSTEM_HEATING_TYPE: "electric"}
+        )
+        assert result["step_id"] == "valves"
+        assert defaults(result["data_schema"])[CONF_ACTUATOR] == "no"
+        result = await hass.config_entries.options.async_configure(
+            result["flow_id"], {CONF_ACTUATOR: "no"}
+        )
+        result = await hass.config_entries.options.async_configure(
+            result["flow_id"], {CONF_DEFAULT_MODE: "simple"}
+        )
+        assert result["step_id"] == "pump"
+        assert defaults(result["data_schema"])["has_pump"] is True
+        result = await hass.config_entries.options.async_configure(
+            result["flow_id"], {"has_pump": True}
+        )
+        assert result["step_id"] == "pump_settings"
+        assert suggested(result["data_schema"])[CONF_PUMP] == "switch.pump"
+        result = await hass.config_entries.options.async_configure(
+            result["flow_id"],
+            {CONF_PUMP: "switch.pump", CONF_PUMP_START_DELAY: 3, CONF_PUMP_RUN_ON: 5},
+        )
+        await hass.config_entries.options.async_configure(result["flow_id"], SAFETY)
+    assert entry.options[CONF_SYSTEM_HEATING_TYPE] == "electric"
+    assert entry.options[CONF_ACTUATOR] == "no"
+    assert entry.options[CONF_PUMP] == "switch.pump"
+
+
+async def test_water_zone_under_electric_system_stores_a_valve_type(hass):
+    entry = make_entry(hass, [], system_heating_type="electric", actuator_type=None)
+    with patch(
+        "custom_components.zone_heating_control.async_setup_entry", return_value=True
+    ):
+        result = await start_zone_flow(hass, entry)
+        result = await submit_zone_and_schedule(
+            hass, result["flow_id"], heating_type="radiator"
+        )
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert entry.data[CONF_ACTUATOR] == "nc"
+    assert SystemSettings.from_entry(entry).actuator == "nc"
 
 
 async def test_options_flow_can_remove_the_pump(hass):
