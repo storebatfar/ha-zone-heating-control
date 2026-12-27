@@ -459,6 +459,12 @@ class ZoneController:
             return self.runtime.hold_until, self._scheduled_at(self.runtime.hold_until)
         return self.next_change
 
+    @property
+    def change_status(self) -> str:
+        if self.result.mode in (Mode.OFF, Mode.FROST):
+            return "off"
+        return "scheduled" if self.shown_change else "nothing_scheduled"
+
     def _scheduled_at(self, when: datetime) -> float:
         found = active(self._config.intervals, dt_util.as_local(when))
         return found.temperature if found else self.runtime.target

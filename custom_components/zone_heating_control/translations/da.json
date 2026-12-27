@@ -456,7 +456,20 @@
         }
       },
       "next_change": {
-        "name": "Næste skift"
+        "name": "Næste skift",
+        "state_attributes": {
+          "status": {
+            "name": "Status",
+            "state": {
+              "scheduled": "Planlagt",
+              "nothing_scheduled": "Intet planlagt",
+              "off": "Slukket"
+            }
+          }
+        }
+      },
+      "schedule_text": {
+        "name": "Tidsplan"
       }
     },
     "switch": {
@@ -486,6 +499,105 @@
     },
     "advice_mix": {
       "message": "Med en blanding af varmetyper er Avanceret det sikre valg til gulvvarme. I rum med radiatorer eller elvarme kan du vælge Simpel på zonen."
+    },
+    "schedule_today": {
+      "message": "kl. {time} → {temperature}"
+    },
+    "schedule_tomorrow": {
+      "message": "i morgen kl. {time} → {temperature}"
+    },
+    "schedule_weekday": {
+      "message": "{weekday} kl. {time} → {temperature}"
+    },
+    "schedule_none": {
+      "message": "Intet planlagt"
+    },
+    "schedule_off": {
+      "message": "Slukket"
+    },
+    "schedule_decimal_point": {
+      "message": ","
+    },
+    "weekday_short_mon": {
+      "message": "man."
+    },
+    "weekday_short_tue": {
+      "message": "tirs."
+    },
+    "weekday_short_wed": {
+      "message": "ons."
+    },
+    "weekday_short_thu": {
+      "message": "tors."
+    },
+    "weekday_short_fri": {
+      "message": "fre."
+    },
+    "weekday_short_sat": {
+      "message": "lør."
+    },
+    "weekday_short_sun": {
+      "message": "søn."
+    },
+    "schedule_date": {
+      "message": "d. {day}/{month} kl. {time} → {temperature}"
+    },
+    "schedule_frost": {
+      "message": "Frostsikring"
+    },
+    "month_short_jan": {
+      "message": "1"
+    },
+    "month_short_feb": {
+      "message": "2"
+    },
+    "month_short_mar": {
+      "message": "3"
+    },
+    "month_short_apr": {
+      "message": "4"
+    },
+    "month_short_may": {
+      "message": "5"
+    },
+    "month_short_jun": {
+      "message": "6"
+    },
+    "month_short_jul": {
+      "message": "7"
+    },
+    "month_short_aug": {
+      "message": "8"
+    },
+    "month_short_sep": {
+      "message": "9"
+    },
+    "month_short_oct": {
+      "message": "10"
+    },
+    "month_short_nov": {
+      "message": "11"
+    },
+    "month_short_dec": {
+      "message": "12"
+    },
+    "problem_actuator": {
+      "message": "Ventilmotoren på {relays} trækker ingen strøm, selvom relæet er tændt. Tjek ledningerne eller ventilmotoren."
+    },
+    "problem_actuator_many": {
+      "message": "Ventilmotorerne på {relays} trækker ingen strøm, selvom relæerne er tændt. Tjek ledningerne eller ventilmotorerne."
+    },
+    "problem_relay": {
+      "message": "{relays} kan ikke nås i Home Assistant. Tjek at enheden er online."
+    },
+    "problem_sensor": {
+      "message": "Ingen temperaturmåling i {minutes} minutter. Rummet kører med nødvarmeandelen, indtil der kommer en måling igen."
+    },
+    "problem_none": {
+      "message": "Ingen problemer"
+    },
+    "problem_and": {
+      "message": "og"
     }
   },
   "issues": {

@@ -33,9 +33,9 @@ explained below in plain words, including what happens if you raise or lower it.
 - **Dead valve detection** where a relay has a power sensor.
 - **Test mode** that calculates everything but switches no relays. Good for checking the
   behaviour before you hand over a real house. See [Test mode](#test-mode).
-- **The values in use are visible.** Each zone shows its control mode, heating type,
-  cycle length, shortest pulse, pre-heat time and Simple-mode values as sensors, plus what
-  the schedule is doing now and when it changes next. Reaction (kp) and patience (ki) are
+- **The values in use are visible.** Each zone shows the settings that apply to its
+  control mode as sensors, plus what the schedule is doing now and a short text for when
+  it changes next. Reaction (kp) and patience (ki) are
   shown in the **Expert** box under **Edit zone**.
 - English and Danish UI.
 
@@ -643,11 +643,15 @@ Look at these, in this order:
    relays themselves, so it is the real answer. While it is on, its attribute `open_until`
    says when the pulse ends. In Advanced mode `next_opening` says when the next cycle
    starts.
-4. **Next change** (Næste skift) shows when the temperature changes next, for example when
-   an interval starts, and the temperature it changes to.
+4. **Schedule** (Tidsplan) says in plain words when the temperature changes next and
+   what it changes to, for example `22:00 → 19 °C` or `Nothing scheduled`. See
+   [The Schedule text](#the-schedule-text).
+5. **Next change** (Næste skift) holds the same moment as a timestamp, for dashboards and
+   automations.
 
 If the room is cold and nothing opens, check that [test mode](#test-mode) is off, then
-look at the problem sensor and the relays.
+look at the problem sensor. Its `message` says what is wrong in a sentence. See
+[What the problem sensor says](#what-the-problem-sensor-says).
 
 ## Where to see what it's doing
 
@@ -658,9 +662,10 @@ Each zone is a device. Its entities:
 | `climate.<zone>` | Heat or off, the temperature it is aiming for now, and the current temperature. |
 | `sensor.<zone>_share` | How much of the cycle the valve is open, in percent. In Simple mode 100 % (open) or 0 % (closed). |
 | `sensor.<zone>_active_interval` | What decides the temperature now: Normal, Interval 1–3, Temporary, Pre-heat, Vacation, Off or Frost protection. |
-| `sensor.<zone>_next_change` | When the temperature changes next. Its `temperature` attribute is the temperature it changes to. During a temporary change it shows when that ends. During vacation it shows when vacation ends, or is empty without a return date. Otherwise empty without intervals. |
+| `sensor.<zone>_schedule` | The next change as a short text, such as `22:00 → 19 °C` or `Nothing scheduled`. See [The Schedule text](#the-schedule-text). |
+| `sensor.<zone>_next_change` | When the temperature changes next, as a timestamp. Its `temperature` attribute is the temperature it changes to, and its `status` attribute says whether anything is scheduled. During a temporary change it shows when that ends. During vacation it shows when vacation ends, or is empty without a return date. Otherwise empty without intervals. |
 | `binary_sensor.<zone>_loop_open` | On while the zone's relays are open, off when they are closed. See below. |
-| `binary_sensor.<zone>_problem` | On when something is wrong. Attributes `reasons` and `relays`. |
+| `binary_sensor.<zone>_problem` | On when something is wrong. Attributes `reasons`, `relays` and `message`. See [What the problem sensor says](#what-the-problem-sensor-says). |
 
 The climate entity's attributes:
 
@@ -686,19 +691,60 @@ The Loop open sensor:
   `closed` or `unavailable`) and `test_mode`.
 - It updates when a relay changes state and when the zone changes.
 
-The values in use, as diagnostic sensors (under **Diagnostic** on the zone's device page).
-They have the same names as the fields in the zone form, so you can match them:
+### The Schedule text
 
-| Entity | What it shows |
+**Schedule** (Tidsplan) is a short text in the language of your Home Assistant. It uses
+the same moment as **Next change**, local time, 24-hour clock:
+
+| When the next change is | English | Danish |
+|---|---|---|
+| Later today | `22:00 → 19 °C` | `kl. 22:00 → 19 °C` |
+| Tomorrow | `tomorrow 05:00 → 21 °C` | `i morgen kl. 05:00 → 21 °C` |
+| 2 to 6 days away | `Mon 05:00 → 21 °C` | `man. kl. 05:00 → 21 °C` |
+| 7 days or more away | `Jan 11 05:00 → 21 °C` | `d. 11/1 kl. 05:00 → 21 °C` |
+| Nothing is scheduled | `Nothing scheduled` | `Intet planlagt` |
+| The zone or the heating season is off | `Off` | `Slukket` |
+| Frost protection is heating a zone that is otherwise off | `Frost protection` | `Frostsikring` |
+
+- A temporary change from the card, or vacation, counts as the next change. The text
+  then shows when it ends, and what the room goes back to.
+- Half degrees are kept (`21.5 °C`, in Danish `21,5 °C`).
+- It changes at midnight too, so `tomorrow` becomes today without waiting for anything
+  else. For any other language than English and Danish it shows English.
+
+The **Next change** timestamp is unchanged. It has a `status` attribute that tells you
+why it is empty:
+
+| `status` | Meaning |
 |---|---|
-| `sensor.<zone>_control_mode` | Simple (on/off) or Advanced (PWM). |
-| `sensor.<zone>_heating_type` | The zone's heating type. |
-| `sensor.<zone>_cycle_length` | Cycle length in minutes. |
-| `sensor.<zone>_shortest_pulse` | Shortest pulse in minutes. |
-| `sensor.<zone>_pre_heat_time` | Pre-heat time in minutes. |
-| `sensor.<zone>_hysteresis` | Hysteresis in °C. Unavailable in Advanced mode. |
-| `sensor.<zone>_shortest_time_on` | Shortest time on in minutes. Unavailable in Advanced mode. |
-| `sensor.<zone>_shortest_time_off` | Shortest time off in minutes. Unavailable in Advanced mode. |
+| `scheduled` | A change is coming. The state is when, and `temperature` is what to. |
+| `nothing_scheduled` | The zone is on, but no interval, temporary change or vacation return is coming up (vacation without a return date counts too). The state is empty. |
+| `off` | The zone or the heating season is off, including when frost protection is the only thing heating. |
+
+The attribute shows as **Scheduled**, **Nothing scheduled** and **Off** (**Planlagt**,
+**Intet planlagt**, **Slukket**) on the entity's page. In automations and templates the
+values are the English keys above.
+
+### The diagnostic sensors
+
+The values in use, as diagnostic sensors (under **Diagnostic** on the zone's device page).
+They have the same names as the fields in the zone form, so you can match them. A zone
+only gets the ones that apply to its control mode, so nothing sits there as
+**Unavailable**:
+
+| Entity | What it shows | Simple | Advanced |
+|---|---|---|---|
+| `sensor.<zone>_control_mode` | Simple (on/off) or Advanced (PWM). | yes | yes |
+| `sensor.<zone>_heating_type` | The zone's heating type. | yes | yes |
+| `sensor.<zone>_pre_heat_time` | Pre-heat time in minutes. | yes | yes |
+| `sensor.<zone>_hysteresis` | Hysteresis in °C. | yes | |
+| `sensor.<zone>_shortest_time_on` | Shortest time on in minutes. | yes | |
+| `sensor.<zone>_shortest_time_off` | Shortest time off in minutes. | yes | |
+| `sensor.<zone>_cycle_length` | Cycle length in minutes. | | yes |
+| `sensor.<zone>_shortest_pulse` | Shortest pulse in minutes. | | yes |
+
+Changing a zone's control mode reloads it, and the set of sensors follows the mode. The
+other mode's sensors are removed from Home Assistant, not just hidden.
 
 The entity IDs above are the English ones. Yours can differ, for example if Home
 Assistant runs in another language or you renamed something. Zones that existed before
@@ -706,16 +752,29 @@ Assistant runs in another language or you renamed something. Zones that existed 
 `sensor.<zone>_minimum_off_time`, but show the new names. All of them are on the zone's
 device page.
 
-Reasons for the problem sensor:
+### What the problem sensor says
 
-- `sensor`. All the zone's temperature sensors have been unavailable for 10 minutes. The
-  zone then runs at the fallback share. During the first 10 minutes the last share is
-  held. Nothing counts as lost while Home Assistant is still starting up.
-- `actuator`. A relay has been on for 2 minutes and its power is below 0.5 W. For
-  normally closed valves it means open but not drawing power. For normally open valves
-  it means it should be holding closed but is not drawing power. The relay is named.
-  This check is skipped in test mode.
-- `relay`. A relay is unavailable. The zone's other relays keep working.
+`binary_sensor.<zone>_problem` is on when something is wrong. It has three attributes:
+
+- `reasons`: the technical keys of what is wrong (`sensor`, `actuator`, `relay`).
+- `relays`: the relays involved.
+- `message`: one plain sentence for each problem, in the language of your Home Assistant,
+  joined with a space. It says `No problems` (`Ingen problemer`) when all is well.
+  Other languages than English and Danish get English. The sentences name the relays by
+  their friendly name, or by their entity ID if they have none. If you rename a relay, the
+  new name shows up the next time the problem changes.
+
+| `reasons` | Message (English) | What it means | What to do |
+|---|---|---|---|
+| `sensor` | No temperature reading for 10 minutes. The room runs the fallback share until a reading returns. | All the zone's temperature sensors have been unavailable for 10 minutes. The zone runs at the fallback share. During the first 10 minutes the last share is held. Nothing counts as lost while Home Assistant is still starting up. | Check that the temperature sensor is online and has battery. The problem clears by itself when a reading returns. |
+| `actuator` | The valve head on *relay* draws no power even though the relay is on. Check the wiring or the valve head. For several relays: The valve heads on *relay* and *relay* draw no power even though the relays are on. | A relay has been on for 2 minutes and its power is below 0.5 W. For normally closed valves it means open but not drawing power. For normally open valves it means it should be holding closed but is not drawing power. Skipped in test mode, and only for relays that have a power sensor. | Check the wiring to the valve head, then the valve head itself. A valve head that is not connected, or one that has failed, looks like this. |
+| `relay` | *Relay* can't be reached in Home Assistant. Check that the device is online. | A relay is unavailable in Home Assistant. The zone's other relays keep working. | Check that the relay has power and Wi-Fi, and that the device is online in Home Assistant. |
+
+The Danish sentences say the same: `Ingen temperaturmåling i 10 minutter. Rummet kører med
+nødvarmeandelen, indtil der kommer en måling igen.`, `Ventilmotoren på <relæ> trækker
+ingen strøm, selvom relæet er tændt. Tjek ledningerne eller ventilmotoren.` (and
+`Ventilmotorerne på <relæ> og <relæ> trækker ingen strøm, selvom relæerne er tændt.`) and
+`<Relæ> kan ikke nås i Home Assistant. Tjek at enheden er online.`
 
 Per system:
 
@@ -791,6 +850,25 @@ The integration raises these in **Settings > System > Repairs**:
   disabled.
 - In test mode nothing is closed and the pump is not touched, because the
   integration was not switching them.
+
+## Upgrading from 2026.12.4
+
+Nothing is converted and there is nothing you must do. What changes:
+
+- **Each room only gets the diagnostic sensors that apply to its mode.** The other
+  mode's sensors are removed. A room in Advanced mode no longer has Hysteresis, Shortest
+  time on and Shortest time off, and a room in Simple mode no longer has Cycle length and
+  Shortest pulse. They were shown as **Unavailable** before. If a dashboard or automation
+  uses one of the removed sensors, it will show it as missing. Switching a room's mode
+  creates the new set and removes the old one. See
+  [The diagnostic sensors](#the-diagnostic-sensors).
+- **New sensor: Schedule** (Tidsplan) for every room. It says when the temperature
+  changes next in plain words. See [The Schedule text](#the-schedule-text).
+- **Next change has a new `status` attribute**, which says why it is empty.
+- **The problem sensor has a new `message` attribute** with one plain sentence for each
+  problem. See [What the problem sensor says](#what-the-problem-sensor-says).
+- The room card no longer triggers the Home Assistant 2027.11 deprecation warning about
+  temperature properties. Nothing changes in how it behaves.
 
 ## Upgrading from 2026.12.3
 

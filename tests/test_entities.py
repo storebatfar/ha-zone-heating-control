@@ -6,12 +6,15 @@ from datetime import UTC, datetime, timedelta
 from zoneinfo import ZoneInfo
 
 import pytest
+from homeassistant.components.climate import ClimateEntity
 from homeassistant.const import EntityCategory
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
 from homeassistant.util import dt as dt_util
 from pytest_homeassistant_custom_component.common import async_fire_time_changed
 
+from custom_components.zone_heating_control import climate
+from custom_components.zone_heating_control.climate import temperature_api
 from custom_components.zone_heating_control.const import DOMAIN
 
 from .common import MAC, SYSTEM_ENTRY_ID, add_shelly_switch, set_temp, zone_data
@@ -192,6 +195,191 @@ async def test_problem_sensor_lists_reasons_and_relays(hass, make_system):
     assert state.attributes["device_class"] == "problem"
     assert state.attributes["reasons"] == ["relay"]
     assert state.attributes["relays"] == ["switch.stue"]
+
+
+ACTUATOR_EN = (
+    "The valve heads on Garage 2 and Garage 1 draw no power even though the relays "
+    "are on. Check the wiring or the valve heads."
+)
+SENSOR_EN = (
+    "No temperature reading for 10 minutes. The room runs the fallback share until "
+    "a reading returns."
+)
+
+
+def problem(hass):
+    return hass.states.get("binary_sensor.stue_problem")
+
+
+async def raise_problems(hass, system, problems):
+    zone = system.zones["stue"]
+    zone.problems.update(problems)
+    zone._notify()
+    await hass.async_block_till_done()
+
+
+async def explain(hass, make_system, language, problems, names=None):
+    hass.config.language = language
+    _, system = await setup_stue(make_system, hass)
+    for entity_id, name in {"switch.stue": "Stue relay", **(names or {})}.items():
+        hass.states.async_set(entity_id, "on", {"friendly_name": name})
+    await hass.async_block_till_done()
+    await raise_problems(hass, system, problems)
+    return problem(hass).attributes["message"]
+
+
+@pytest.mark.parametrize(
+    ("language", "expected"),
+    [
+        ("en", ACTUATOR_EN),
+        (
+            "da",
+            (
+                "Ventilmotorerne på Garage 2 og Garage 1 trækker ingen strøm, selvom "
+                "relæerne er tændt. Tjek ledningerne eller ventilmotorerne."
+            ),
+        ),
+    ],
+)
+async def test_problem_message_uses_the_plural_for_several_actuator_relays(
+    hass, make_system, language, expected
+):
+    names = {"switch.garage_garage_2": "Garage 2", "switch.garage_1": "Garage 1"}
+    message = await explain(
+        hass,
+        make_system,
+        language,
+        {"actuator": ["switch.garage_garage_2", "switch.garage_1"]},
+        names,
+    )
+    assert message == expected
+
+
+@pytest.mark.parametrize(
+    ("language", "expected"),
+    [
+        (
+            "en",
+            (
+                "The valve head on Stue relay draws no power even though the relay is "
+                "on. Check the wiring or the valve head."
+            ),
+        ),
+        (
+            "da",
+            (
+                "Ventilmotoren på Stue relay trækker ingen strøm, selvom relæet er "
+                "tændt. Tjek ledningerne eller ventilmotoren."
+            ),
+        ),
+    ],
+)
+async def test_problem_message_uses_the_singular_for_one_actuator_relay(
+    hass, make_system, language, expected
+):
+    message = await explain(hass, make_system, language, {"actuator": ["switch.stue"]})
+    assert message == expected
+
+
+async def test_problem_message_is_english_for_an_unsupported_language(
+    hass, make_system
+):
+    message = await explain(
+        hass,
+        make_system,
+        "sv",
+        {"relay": ["switch.stue"], "sensor": []},
+    )
+    assert message == (
+        "Stue relay can't be reached in Home Assistant. Check that the device is "
+        f"online. {SENSOR_EN}"
+    )
+
+
+async def test_problem_message_without_problems_is_english_for_an_unsupported_language(
+    hass, make_system
+):
+    hass.config.language = "sv"
+    await setup_stue(make_system, hass)
+    assert problem(hass).attributes["message"] == "No problems"
+
+
+@pytest.mark.parametrize(
+    ("language", "expected"),
+    [
+        (
+            "en",
+            (
+                "Stue relay can't be reached in Home Assistant. Check that the "
+                "device is online."
+            ),
+        ),
+        (
+            "da",
+            "Stue relay kan ikke nås i Home Assistant. Tjek at enheden er online.",
+        ),
+    ],
+)
+async def test_problem_message_for_an_unreachable_relay(
+    hass, make_system, language, expected
+):
+    hass.config.language = language
+    await setup_stue(make_system, hass)
+    hass.states.async_set("switch.stue", "unavailable", {"friendly_name": "Stue relay"})
+    await hass.async_block_till_done()
+    assert problem(hass).attributes["message"] == expected
+
+
+async def test_problem_message_falls_back_to_the_entity_id(hass, make_system):
+    _, system = await setup_stue(make_system, hass)
+    await raise_problems(hass, system, {"relay": ["switch.stue", "switch.gone"]})
+    assert problem(hass).attributes["message"] == (
+        "switch.stue and switch.gone can't be reached in Home Assistant. "
+        "Check that the device is online."
+    )
+
+
+@pytest.mark.parametrize(
+    ("language", "expected"),
+    [
+        ("en", SENSOR_EN),
+        (
+            "da",
+            (
+                "Ingen temperaturmåling i 10 minutter. Rummet kører med "
+                "nødvarmeandelen, indtil der kommer en måling igen."
+            ),
+        ),
+    ],
+)
+async def test_problem_message_for_a_lost_sensor(hass, make_system, language, expected):
+    assert await explain(hass, make_system, language, {"sensor": []}) == expected
+
+
+async def test_problem_message_joins_several_problems(hass, make_system):
+    message = await explain(
+        hass,
+        make_system,
+        "en",
+        {"sensor": [], "relay": ["switch.stue"]},
+    )
+    assert message == (
+        "Stue relay can't be reached in Home Assistant. Check that the device is "
+        f"online. {SENSOR_EN}"
+    )
+
+
+@pytest.mark.parametrize(
+    ("language", "expected"),
+    [("en", "No problems"), ("da", "Ingen problemer")],
+)
+async def test_problem_message_when_nothing_is_wrong(
+    hass, make_system, language, expected
+):
+    hass.config.language = language
+    await setup_stue(make_system, hass)
+    assert problem(hass).state == "off"
+    assert problem(hass).attributes["message"] == expected
 
 
 async def test_loop_open_follows_real_relays(hass, make_system):
@@ -467,35 +655,105 @@ async def test_diagnostic_sensors_use_stored_values_over_presets(
         cycle_minutes=25,
         min_pulse_minutes=2,
         preheat_minutes=45,
+    )
+    assert hass.states.get("sensor.stue_cycle_length").state == "25.0"
+    assert hass.states.get("sensor.stue_shortest_pulse").state == "2.0"
+    assert hass.states.get("sensor.stue_pre_heat_time").state == "45.0"
+
+
+async def test_simple_diagnostics_use_stored_values_over_presets(
+    hass, make_system, freezer
+):
+    await setup_scheduled(
+        make_system,
+        hass,
+        freezer,
+        datetime(2027, 1, 4, 10, 0, tzinfo=CPH),
+        preheat_minutes=45,
         control_mode="simple",
         hysteresis=0.4,
         min_on_minutes=6,
         min_off_minutes=7,
     )
     assert hass.states.get("sensor.stue_control_mode").state == "simple"
-    assert hass.states.get("sensor.stue_cycle_length").state == "25.0"
-    assert hass.states.get("sensor.stue_shortest_pulse").state == "2.0"
     assert hass.states.get("sensor.stue_pre_heat_time").state == "45.0"
     assert hass.states.get("sensor.stue_hysteresis").state == "0.4"
     assert hass.states.get("sensor.stue_shortest_time_on").state == "6.0"
     assert hass.states.get("sensor.stue_shortest_time_off").state == "7.0"
 
 
-async def test_simple_only_diagnostics_unavailable_in_advanced(
-    hass, make_system, freezer
-):
+ADVANCED_ONLY = (
+    "sensor.stue_cycle_length",
+    "sensor.stue_shortest_pulse",
+)
+SIMPLE_ONLY = (
+    "sensor.stue_hysteresis",
+    "sensor.stue_shortest_time_on",
+    "sensor.stue_shortest_time_off",
+)
+SHARED = (
+    "sensor.stue_control_mode",
+    "sensor.stue_heating_type",
+    "sensor.stue_pre_heat_time",
+)
+
+
+def assert_diagnostics(hass, present, absent):
+    entities = er.async_get(hass)
+    for entity_id in present:
+        assert hass.states.get(entity_id) is not None, entity_id
+        entry = entities.async_get(entity_id)
+        assert entry.entity_category is EntityCategory.DIAGNOSTIC, entity_id
+    for entity_id in absent:
+        assert hass.states.get(entity_id) is None, entity_id
+        assert entities.async_get(entity_id) is None, entity_id
+
+
+async def test_advanced_zone_has_only_advanced_diagnostics(hass, make_system, freezer):
     await setup_scheduled(
         make_system, hass, freezer, datetime(2027, 1, 4, 10, 0, tzinfo=CPH)
     )
+    assert_diagnostics(hass, SHARED + ADVANCED_ONLY, SIMPLE_ONLY)
+
+
+async def test_simple_zone_has_only_simple_diagnostics(hass, make_system, freezer):
+    await setup_scheduled(
+        make_system,
+        hass,
+        freezer,
+        datetime(2027, 1, 4, 10, 0, tzinfo=CPH),
+        control_mode="simple",
+    )
+    assert_diagnostics(hass, SHARED + SIMPLE_ONLY, ADVANCED_ONLY)
+
+
+async def test_switching_mode_removes_other_mode_diagnostics(
+    hass, make_system, freezer
+):
+    entry, _ = await setup_scheduled(
+        make_system, hass, freezer, datetime(2027, 1, 4, 10, 0, tzinfo=CPH)
+    )
     entities = er.async_get(hass)
-    for entity_id in (
-        "sensor.stue_hysteresis",
-        "sensor.stue_shortest_time_on",
-        "sensor.stue_shortest_time_off",
-    ):
-        assert hass.states.get(entity_id).state == "unavailable", entity_id
-        entry = entities.async_get(entity_id)
-        assert entry.entity_category is EntityCategory.DIAGNOSTIC, entity_id
+    shared_ids = {entity_id: entities.async_get(entity_id).id for entity_id in SHARED}
+
+    sub = entry.subentries["stue"]
+    hass.config_entries.async_update_subentry(
+        entry, sub, data={**sub.data, "control_mode": "simple"}
+    )
+    await hass.async_block_till_done()
+    assert_diagnostics(hass, SHARED + SIMPLE_ONLY, ADVANCED_ONLY)
+    assert hass.states.get("sensor.stue_control_mode").state == "simple"
+    for entity_id, registry_id in shared_ids.items():
+        assert entities.async_get(entity_id).id == registry_id
+
+    sub = entry.subentries["stue"]
+    hass.config_entries.async_update_subentry(
+        entry, sub, data={**sub.data, "control_mode": "advanced"}
+    )
+    await hass.async_block_till_done()
+    assert_diagnostics(hass, SHARED + ADVANCED_ONLY, SIMPLE_ONLY)
+    for entity_id, registry_id in shared_ids.items():
+        assert entities.async_get(entity_id).id == registry_id
 
 
 async def test_simple_diagnostics_show_preset_values(hass, make_system, freezer):
@@ -793,3 +1051,28 @@ async def test_next_change_hides_the_vacation_return_while_heating_is_off(
     change = hass.states.get("sensor.stue_next_change")
     assert change.state == "unknown"
     assert change.attributes["temperature"] is None
+
+
+def test_climate_uses_native_temperature_api_when_the_base_has_it():
+    native = temperature_api(native=True)
+    legacy = temperature_api(native=False)
+    for name in (
+        "native_target_temperature",
+        "native_current_temperature",
+        "_attr_native_temperature_unit",
+    ):
+        assert name in vars(native), name
+        assert name not in vars(legacy), name
+    for name in ("target_temperature", "current_temperature", "_attr_temperature_unit"):
+        assert name in vars(legacy), name
+        assert name not in vars(native), name
+
+
+def test_climate_feature_check_matches_the_installed_base():
+    assert climate.NATIVE_TEMPERATURES is hasattr(
+        ClimateEntity, "native_target_temperature"
+    )
+    for name in ("target_temperature", "current_temperature"):
+        native = f"native_{name}" in vars(climate.TemperatureApi)
+        assert native is climate.NATIVE_TEMPERATURES
+        assert (name in vars(climate.TemperatureApi)) is not native

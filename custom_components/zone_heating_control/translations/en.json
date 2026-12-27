@@ -456,7 +456,20 @@
         }
       },
       "next_change": {
-        "name": "Next change"
+        "name": "Next change",
+        "state_attributes": {
+          "status": {
+            "name": "Status",
+            "state": {
+              "scheduled": "Scheduled",
+              "nothing_scheduled": "Nothing scheduled",
+              "off": "Off"
+            }
+          }
+        }
+      },
+      "schedule_text": {
+        "name": "Schedule"
       }
     },
     "switch": {
@@ -486,6 +499,105 @@
     },
     "advice_mix": {
       "message": "With a mix of heating types, Advanced is the safe choice for floor heating. For rooms with radiators or electric heating you can choose Simple on that zone."
+    },
+    "schedule_today": {
+      "message": "{time} → {temperature}"
+    },
+    "schedule_tomorrow": {
+      "message": "tomorrow {time} → {temperature}"
+    },
+    "schedule_weekday": {
+      "message": "{weekday} {time} → {temperature}"
+    },
+    "schedule_none": {
+      "message": "Nothing scheduled"
+    },
+    "schedule_off": {
+      "message": "Off"
+    },
+    "schedule_decimal_point": {
+      "message": "."
+    },
+    "weekday_short_mon": {
+      "message": "Mon"
+    },
+    "weekday_short_tue": {
+      "message": "Tue"
+    },
+    "weekday_short_wed": {
+      "message": "Wed"
+    },
+    "weekday_short_thu": {
+      "message": "Thu"
+    },
+    "weekday_short_fri": {
+      "message": "Fri"
+    },
+    "weekday_short_sat": {
+      "message": "Sat"
+    },
+    "weekday_short_sun": {
+      "message": "Sun"
+    },
+    "schedule_date": {
+      "message": "{month} {day} {time} → {temperature}"
+    },
+    "schedule_frost": {
+      "message": "Frost protection"
+    },
+    "month_short_jan": {
+      "message": "Jan"
+    },
+    "month_short_feb": {
+      "message": "Feb"
+    },
+    "month_short_mar": {
+      "message": "Mar"
+    },
+    "month_short_apr": {
+      "message": "Apr"
+    },
+    "month_short_may": {
+      "message": "May"
+    },
+    "month_short_jun": {
+      "message": "Jun"
+    },
+    "month_short_jul": {
+      "message": "Jul"
+    },
+    "month_short_aug": {
+      "message": "Aug"
+    },
+    "month_short_sep": {
+      "message": "Sep"
+    },
+    "month_short_oct": {
+      "message": "Oct"
+    },
+    "month_short_nov": {
+      "message": "Nov"
+    },
+    "month_short_dec": {
+      "message": "Dec"
+    },
+    "problem_actuator": {
+      "message": "The valve head on {relays} draws no power even though the relay is on. Check the wiring or the valve head."
+    },
+    "problem_actuator_many": {
+      "message": "The valve heads on {relays} draw no power even though the relays are on. Check the wiring or the valve heads."
+    },
+    "problem_relay": {
+      "message": "{relays} can't be reached in Home Assistant. Check that the device is online."
+    },
+    "problem_sensor": {
+      "message": "No temperature reading for {minutes} minutes. The room runs the fallback share until a reading returns."
+    },
+    "problem_none": {
+      "message": "No problems"
+    },
+    "problem_and": {
+      "message": "and"
     }
   },
   "issues": {
