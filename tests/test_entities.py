@@ -508,3 +508,56 @@ async def test_set_temperature_with_hvac_off_clears_the_hold(
     assert zone.runtime.hold_temp is None and zone.runtime.hold_until is None
     assert zone.runtime.target == 20.0
     assert not zone.runtime.hvac_on
+
+
+async def test_next_change_shows_hold_end(hass, make_system, freezer):
+    await setup_scheduled(
+        make_system,
+        hass,
+        freezer,
+        datetime(2027, 1, 4, 15, 45, tzinfo=CPH),
+        intervals=EVENINGS,
+    )
+    assert hass.states.get("climate.stue").attributes["mode"] == "preheat"
+    await hass.services.async_call(
+        "climate",
+        "set_temperature",
+        {"entity_id": "climate.stue", "temperature": 23.0},
+        blocking=True,
+    )
+    change = hass.states.get("sensor.stue_next_change")
+    assert dt_util.parse_datetime(change.state) == datetime(
+        2027, 1, 5, 5, 0, tzinfo=CPH
+    )
+    assert change.attributes["temperature"] == 21.0
+
+
+async def test_next_change_during_vacation_is_the_return(hass, make_system, freezer):
+    await setup_scheduled(
+        make_system,
+        hass,
+        freezer,
+        datetime(2027, 1, 4, 10, 0, tzinfo=CPH),
+        intervals=EVENINGS,
+    )
+    await hass.services.async_call(
+        "switch", "turn_on", {"entity_id": "switch.gulvvarme_vacation"}, blocking=True
+    )
+    change = hass.states.get("sensor.stue_next_change")
+    assert change.state == "unknown"
+    assert change.attributes["temperature"] is None
+
+    await hass.services.async_call(
+        "datetime",
+        "set_value",
+        {
+            "entity_id": "datetime.gulvvarme_vacation_ends",
+            "datetime": datetime(2027, 1, 9, 17, 0, tzinfo=CPH),
+        },
+        blocking=True,
+    )
+    change = hass.states.get("sensor.stue_next_change")
+    assert dt_util.parse_datetime(change.state) == datetime(
+        2027, 1, 9, 17, 0, tzinfo=CPH
+    )
+    assert change.attributes["temperature"] == 22.0

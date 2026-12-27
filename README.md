@@ -384,7 +384,8 @@ attribute and the active interval sensor.
   overriding it until vacation ends.
 
 A temporary change is remembered across restarts. It ends when its interval ends, when
-you turn the zone off and on again, or when vacation starts.
+you turn the zone off and on again, when vacation starts, or when you change or remove
+its interval with **Edit zone**.
 
 ### Pre-heat
 
@@ -521,7 +522,7 @@ Each zone is a device. Its entities:
 | `climate.<zone>` | Heat or off, the temperature it is aiming for now, and the current temperature. |
 | `sensor.<zone>_share` | How much of the cycle the valve is open, in percent. In Simple mode 100 % (open) or 0 % (closed). |
 | `sensor.<zone>_active_interval` | What decides the temperature now: Normal, Interval 1–3, Temporary, Pre-heat, Vacation, Off or Frost protection. |
-| `sensor.<zone>_next_change` | When the schedule changes next. Its `temperature` attribute is the temperature it changes to. Empty without intervals. |
+| `sensor.<zone>_next_change` | When the temperature changes next. Its `temperature` attribute is the temperature it changes to. During a temporary change it shows when that ends. During vacation it shows when vacation ends, or is empty without a return date. Otherwise empty without intervals. |
 | `binary_sensor.<zone>_problem` | On when something is wrong. Attributes `reasons` and `relays`. |
 
 The climate entity's attributes:

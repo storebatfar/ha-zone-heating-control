@@ -275,3 +275,51 @@ async def test_card_change_during_preheat_back_to_higher_normal_changes_normal(
     assert zone.runtime.target == 21.5
     assert zone.runtime.hold_temp is None and zone.hold_until is None
     assert (zone.result.target, zone.result.mode) == (21.5, Mode.PREHEAT)
+
+
+@pytest.mark.parametrize(
+    "intervals",
+    [
+        [{"start": "16:00", "end": "06:00", "temperature": 22.0, "days": ALL_DAYS}],
+        [],
+    ],
+)
+async def test_hold_for_a_changed_or_removed_interval_is_cleared_at_start(
+    hass, freezer, make_system, intervals
+):
+    freezer.move_to(local(2027, 1, 4, 17, 0))
+    add_shelly_switch(hass, "switch.stue", MAC, 0)
+    set_temp(hass, "sensor.stue", 20.0)
+    until = dt_util.as_utc(local(2027, 1, 5, 5, 0)).isoformat()
+    _, system = await make_system(
+        [zone_data(subentry_id="stue", intervals=intervals)],
+        runtime={
+            "zones": {"stue": {"target": 21.0, "hold_temp": 23.0, "hold_until": until}}
+        },
+    )
+    zone = system.zones["stue"]
+    assert zone.runtime.hold_temp is None and zone.runtime.hold_until is None
+    assert zone.result.mode is not Mode.HOLD
+
+
+async def test_hold_for_the_upcoming_interval_survives_start(
+    hass, freezer, make_system
+):
+    freezer.move_to(local(2027, 1, 4, 14, 0))
+    add_shelly_switch(hass, "switch.stue", MAC, 0)
+    set_temp(hass, "sensor.stue", 20.0)
+    until = dt_util.as_utc(local(2027, 1, 5, 5, 0))
+    _, system = await make_system(
+        [zone_data(subentry_id="stue", intervals=BEDROOM)],
+        runtime={
+            "zones": {
+                "stue": {
+                    "target": 21.0,
+                    "hold_temp": 23.0,
+                    "hold_until": until.isoformat(),
+                }
+            }
+        },
+    )
+    zone = system.zones["stue"]
+    assert zone.runtime.hold_temp == 23.0 and zone.hold_until == until

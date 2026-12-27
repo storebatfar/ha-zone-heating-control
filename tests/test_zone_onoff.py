@@ -10,10 +10,11 @@ from custom_components.zone_heating_control.const import (
     MODE_SIMPLE,
     SENSOR_LOSS_AFTER,
 )
+from custom_components.zone_heating_control.relays import GenericRelay
 from custom_components.zone_heating_control.storage import ZoneRuntime
 from custom_components.zone_heating_control.zone import ZoneController
 
-from .common import set_temp
+from .common import add_generic_switch, register_switch_services, set_temp
 from .test_zone_cycles import FakeHost, FakeRelay, advance, make_config
 
 LOSS_S = SENSOR_LOSS_AFTER.total_seconds()
@@ -144,3 +145,39 @@ async def test_simple_zone_share_is_0_or_100(hass, freezer):
     assert zone.share == 0.0
     assert zone.runtime.integral == 0.0
     assert zone.runtime.integral_at is None
+
+
+async def make_generic_simple_zone(hass: HomeAssistant):
+    calls = await register_switch_services(hass)
+    add_generic_switch(hass, "switch.g0")
+    set_temp(hass, "sensor.t", 20.0)
+    zone = ZoneController(
+        hass,
+        FakeHost(),
+        replace(make_config(), mode=MODE_SIMPLE),
+        ZoneRuntime(target=21.0),
+        [GenericRelay(hass, "switch.g0", True)],
+    )
+    await zone.async_start()
+    await hass.async_block_till_done()
+    assert calls == [("turn_on", "switch.g0")]
+    return zone, calls
+
+
+async def test_simple_generic_relay_turns_off_on_reaching_target(hass, freezer):
+    zone, calls = await make_generic_simple_zone(hass)
+    await advance(hass, freezer, 400)
+    set_temp(hass, "sensor.t", 21.0)
+    await hass.async_block_till_done()
+    assert calls[-1] == ("turn_off", "switch.g0")
+    assert hass.states.get("switch.g0").state == "off"
+    assert not zone.is_open
+
+
+async def test_simple_generic_relay_turns_off_when_zone_is_off(hass, freezer):
+    zone, calls = await make_generic_simple_zone(hass)
+    await advance(hass, freezer, 10)
+    await zone.async_set_hvac_on(False)
+    assert calls[-1] == ("turn_off", "switch.g0")
+    assert hass.states.get("switch.g0").state == "off"
+    assert not zone.is_open

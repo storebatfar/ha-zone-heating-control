@@ -172,10 +172,10 @@ class ZoneNextChangeSensor(ZoneEntity, SensorEntity):
 
     @property
     def native_value(self) -> datetime | None:
-        change = self.zone.next_change
+        change = self.zone.shown_change
         return change[0] if change else None
 
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
-        change = self.zone.next_change
+        change = self.zone.shown_change
         return {"temperature": change[1] if change else None}

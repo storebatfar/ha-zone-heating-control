@@ -112,6 +112,12 @@ async def async_setup_entry(hass: HomeAssistant, entry: ZoneHeatingConfigEntry) 
         manufacturer="storebatfar",
         model="Zone Heating Control",
     )
+    if any(
+        sub.data.get(CONF_INTERVALS)
+        for sub in entry.subentries.values()
+        if sub.subentry_type == SUBENTRY_ZONE
+    ):
+        ir.async_delete_issue(hass, DOMAIN, schedule_replaced_issue_id(entry.entry_id))
     controller = SystemController(hass, entry)
     entry.runtime_data = controller
     await controller.async_setup()

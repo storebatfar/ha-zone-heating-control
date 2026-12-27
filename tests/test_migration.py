@@ -82,3 +82,38 @@ async def test_migration_without_schedules_raises_no_issue(hass):
 async def test_newer_version_is_refused(hass):
     entry = make_entry(hass, [], version=3)
     assert not await async_migrate_entry(hass, entry)
+
+
+async def test_schedule_replaced_issue_clears_once_intervals_exist(hass, make_system):
+    add_shelly_switch(hass, "switch.stue", MAC, 0)
+    set_temp(hass, "sensor.stue", 20.0)
+    issue_id = "schedule_replaced_sys1"
+    ir.async_create_issue(
+        hass,
+        DOMAIN,
+        issue_id,
+        is_fixable=False,
+        is_persistent=True,
+        severity=ir.IssueSeverity.WARNING,
+        translation_key="schedule_replaced",
+    )
+    interval = {"start": "22:00", "end": "06:00", "temperature": 19.0, "days": [0]}
+    await make_system([zone_data(subentry_id="stue", intervals=[interval])])
+    assert ir.async_get(hass).async_get_issue(DOMAIN, issue_id) is None
+
+
+async def test_schedule_replaced_issue_stays_without_intervals(hass, make_system):
+    add_shelly_switch(hass, "switch.stue", MAC, 0)
+    set_temp(hass, "sensor.stue", 20.0)
+    issue_id = "schedule_replaced_sys1"
+    ir.async_create_issue(
+        hass,
+        DOMAIN,
+        issue_id,
+        is_fixable=False,
+        is_persistent=True,
+        severity=ir.IssueSeverity.WARNING,
+        translation_key="schedule_replaced",
+    )
+    await make_system([zone_data(subentry_id="stue", intervals=[])])
+    assert ir.async_get(hass).async_get_issue(DOMAIN, issue_id) is not None

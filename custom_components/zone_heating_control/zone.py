@@ -108,6 +108,7 @@ class ZoneController:
         self._unsub_boundary: CALLBACK_TYPE | None = None
         self.active_interval: int | None = None
         self.next_change: tuple[datetime, float] | None = None
+        self.shown_change: tuple[datetime, float] | None = None
         self._active: Occurrence | None = None
         self._upcoming: Occurrence | None = None
 
@@ -204,6 +205,17 @@ class ZoneController:
     def _current_scheduled(self) -> float:
         return self._active.temperature if self._active else self.runtime.target
 
+    def _drop_orphan_hold(self, now: datetime) -> None:
+        until = self.runtime.hold_until
+        if until is None:
+            return
+        ends = {
+            dt_util.as_utc(occ.end)
+            for occ in occurrences(self._config.intervals, dt_util.as_local(now), 1, 8)
+        }
+        if dt_util.as_utc(until) not in ends:
+            self.clear_hold()
+
     def clear_hold(self) -> None:
         self.runtime.hold_temp = None
         self.runtime.hold_until = None
@@ -242,6 +254,7 @@ class ZoneController:
     async def _begin(self) -> None:
         now = dt_util.utcnow()
         self._started_at = now
+        self._drop_orphan_hold(now)
         self._unsubs.append(
             async_track_state_change_event(
                 self._hass, list(self._config.sensors), self._sensor_changed
@@ -336,6 +349,7 @@ class ZoneController:
         self._fallback = False
         self._arm_check_timer(temp, result.target, now)
         self._arm_boundary_timer(now, base)
+        self.shown_change = self._shown_change(now, base)
         if result.target is None:
             self.share = 0.0
             self._set_problem("sensor", None)
@@ -379,6 +393,22 @@ class ZoneController:
         else:
             at, temperature, self._upcoming = change
             self.next_change = (dt_util.as_utc(at), temperature)
+
+    def _shown_change(
+        self, now: datetime, base: dict[str, Any]
+    ) -> tuple[datetime, float] | None:
+        if base.get("vacation_on"):
+            back = base.get("vacation_return")
+            if back is None or back <= now:
+                return None
+            return back, self._scheduled_at(back)
+        if self.runtime.hold_until is not None:
+            return self.runtime.hold_until, self._scheduled_at(self.runtime.hold_until)
+        return self.next_change
+
+    def _scheduled_at(self, when: datetime) -> float:
+        found = active(self._config.intervals, dt_util.as_local(when))
+        return found.temperature if found else self.runtime.target
 
     def _arm_boundary_timer(self, now: datetime, base: dict[str, Any]) -> None:
         if self._unsub_boundary is not None:
