@@ -83,3 +83,60 @@ def test_control_mode_sensor_states_match_the_setup_choices():
         texts = _load(path)
         states = texts["entity"]["sensor"]["control_mode"]["state"]
         assert states == texts["selector"]["default_control_mode"]["options"], path
+
+
+FLOW_KEYS = {"flow_title", "step", "error", "abort", "progress", "create_entry"}
+SUBENTRY_KEYS = FLOW_KEYS | {"entry_type", "initiate_flow"}
+STEP_KEYS = {
+    "title",
+    "description",
+    "data",
+    "data_description",
+    "menu_options",
+    "menu_option_descriptions",
+    "submit",
+    "sections",
+}
+SECTION_KEYS = {"name", "description", "data", "data_description"}
+TOP_LEVEL_KEYS = {
+    "title",
+    "config",
+    "config_subentries",
+    "options",
+    "selector",
+    "entity",
+    "entity_component",
+    "device",
+    "device_automation",
+    "exceptions",
+    "issues",
+    "services",
+    "state_attributes",
+    "system_health",
+}
+
+
+def _check_flow(flow: dict, allowed: set[str], where: str) -> None:
+    assert set(flow) <= allowed, (where, set(flow) - allowed)
+    for step_id, step in flow.get("step", {}).items():
+        assert set(step) <= STEP_KEYS, (where, step_id, set(step) - STEP_KEYS)
+        for name, sec in step.get("sections", {}).items():
+            assert set(sec) <= SECTION_KEYS, (where, step_id, name)
+
+
+def test_translation_files_only_use_keys_hassfest_allows():
+    for path in (
+        PACKAGE / "strings.json",
+        PACKAGE / "translations" / "en.json",
+        PACKAGE / "translations" / "da.json",
+    ):
+        texts = _load(path)
+        assert set(texts) <= TOP_LEVEL_KEYS, (path.name, set(texts) - TOP_LEVEL_KEYS)
+        _check_flow(texts["config"], FLOW_KEYS, f"{path.name}:config")
+        _check_flow(texts["options"], FLOW_KEYS, f"{path.name}:options")
+        for kind, flow in texts["config_subentries"].items():
+            _check_flow(flow, SUBENTRY_KEYS, f"{path.name}:config_subentries.{kind}")
+        for key, exception in texts.get("exceptions", {}).items():
+            assert set(exception) == {"message"}, (path.name, key)
+        for key, issue in texts["issues"].items():
+            assert set(issue) <= {"title", "description", "fix_flow"}, (path.name, key)

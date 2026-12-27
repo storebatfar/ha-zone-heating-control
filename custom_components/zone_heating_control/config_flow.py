@@ -213,8 +213,11 @@ class _SystemSteps:
                 self._data[CONF_PUMP] = None
                 return await self.async_step_safety()
             return await self.async_step_pump()
-        texts = await _texts(self.hass, "config")
-        advice = texts.get(f"advice.{self._data[CONF_SYSTEM_HEATING_TYPE]}", "")
+        # hassfest allows no free-text keys under config/options, so the
+        # per-type advice lives under exceptions, the one free-text category.
+        texts = await _texts(self.hass, "exceptions")
+        heating_type = self._data[CONF_SYSTEM_HEATING_TYPE]
+        advice = texts.get(f"advice_{heating_type}.message", "")
         schema = vol.Schema(
             {
                 vol.Required(
@@ -433,9 +436,6 @@ class ZoneSubentryFlow(ConfigSubentryFlow):
                 expand=SECTION_ADVANCED in errors,
             ),
             errors=errors,
-            description_placeholders={
-                "defaults_table": await _defaults_table(self.hass)
-            },
         )
 
     async def async_step_schedule(
@@ -604,45 +604,6 @@ def _zone_schema(
             ),
         }
     )
-
-
-async def _defaults_table(hass: HomeAssistant) -> str:
-    texts = await _texts(hass, "config_subentries")
-    names = await _texts(hass, "selector")
-    separator = texts.get("zone.defaults_table.decimal_separator", ".")
-
-    def label(key: str) -> str:
-        return texts.get(f"zone.defaults_table.{key}", key)
-
-    def number(value: float, unit: str = "") -> str:
-        text = f"{value:g}".replace(".", separator)
-        return f"{text} {unit}" if unit else text
-
-    columns = (
-        "heating_type",
-        "cycle",
-        "min_pulse",
-        "preheat",
-        "kp",
-        "ki",
-        "hysteresis",
-    )
-    lines = [
-        "| " + " | ".join(label(column) for column in columns) + " |",
-        "|" + "---|" * len(columns),
-    ]
-    for key, preset in PRESETS.items():
-        cells = (
-            names.get(f"heating_type.options.{key}", key),
-            number(preset.cycle_min, "min"),
-            number(preset.min_pulse_min, "min"),
-            number(preset.preheat_min, "min"),
-            number(preset.kp),
-            number(preset.ki),
-            number(preset.hysteresis, "°C"),
-        )
-        lines.append("| " + " | ".join(cells) + " |")
-    return "\n".join(lines)
 
 
 def _form_interval(stored: Mapping[str, Any]) -> dict[str, Any]:

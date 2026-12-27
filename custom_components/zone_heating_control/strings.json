@@ -73,13 +73,6 @@
           "frost_temp": "Heat a zone to at least this temperature even outside the heating season. Leave empty for no frost protection."
         }
       }
-    },
-    "advice": {
-      "floor_concrete": "For floor heating in concrete, Advanced is recommended. A concrete floor stores a lot of heat, and Advanced keeps the room steady where on/off would overshoot.",
-      "floor_light": "For floor heating with a light or wooden floor, Advanced is recommended. It keeps the room steadier, but this floor reacts faster than concrete, so Simple also works if you prefer it.",
-      "radiator": "For radiators, Simple is a fine choice too. Radiators react quickly, so on/off stays close to the target. Advanced gives a slightly steadier temperature.",
-      "electric": "For electric heating, Simple is a fine choice too. It works like a classic thermostat. Advanced gives a slightly steadier temperature.",
-      "mix": "With a mix of heating types, Advanced is the safe choice for floor heating. For rooms with radiators or electric heating you can choose Simple on that zone."
     }
   },
   "options": {
@@ -169,7 +162,7 @@
       "step": {
         "user": {
           "title": "Add zone",
-          "description": "A zone is one room or area with its own thermostat, temperature sensors and relays.\n\n**Control mode:** \"Use the system default\" follows the mode chosen for the whole system. Simple (on/off) is easy to understand but lets the room swing more, especially on concrete floors. Advanced (PWM) holds the temperature steadier but needs 1–3 days to learn the room.\n\n**Fine-tuning** (collapsed at the bottom) is optional. Leave a field empty to use the value for the zone's heating type:\n\n{defaults_table}\n\nThe minimum on and off time (Simple mode) follow the shortest pulse unless you change them.\n\nOn the next screen you can add times with a different temperature (optional).",
+          "description": "A zone is one room or area with its own thermostat, temperature sensors and relays.\n\n**Control mode:** \"Use the system default\" follows the mode chosen for the whole system. Simple (on/off) is easy to understand but lets the room swing more, especially on concrete floors. Advanced (PWM) holds the temperature steadier but needs 1–3 days to learn the room.\n\n**Fine-tuning** (collapsed at the bottom) is optional. Leave a field empty to use the value for the zone's heating type:\n\n| Heating type | Cycle length | Shortest pulse | Pre-heat time | Reaction (kp) | Patience (ki) | Hysteresis (Simple mode only) |\n|---|---|---|---|---|---|---|\n| Floor heating in concrete (slow) | 30 min | 5 min | 150 min | 40 | 4 | 0.3 °C |\n| Floor heating, light build-up (wood or battens) | 20 min | 4 min | 60 min | 50 | 8 | 0.3 °C |\n| Radiators | 15 min | 3 min | 20 min | 60 | 15 | 0.5 °C |\n| Electric heating | 15 min | 1 min | 60 min | 50 | 8 | 0.3 °C |\n\nThe minimum on and off time (Simple mode) follow the shortest pulse unless you change them.\n\nOn the next screen you can add times with a different temperature (optional).",
           "data": {
             "name": "Name",
             "sensors": "Temperature sensors",
@@ -217,7 +210,7 @@
         },
         "reconfigure": {
           "title": "Edit zone",
-          "description": "A zone is one room or area with its own thermostat, temperature sensors and relays.\n\n**Control mode:** \"Use the system default\" follows the mode chosen for the whole system. Simple (on/off) is easy to understand but lets the room swing more, especially on concrete floors. Advanced (PWM) holds the temperature steadier but needs 1–3 days to learn the room.\n\n**Fine-tuning** shows the values the zone uses now. A value you leave equal to the heating type's default (see the table) keeps following the heating type, so it changes with it if you change the type later:\n\n{defaults_table}\n\nThe minimum on and off time (Simple mode) follow the shortest pulse unless you change them.\n\nThe next screen holds the zone's schedule.",
+          "description": "A zone is one room or area with its own thermostat, temperature sensors and relays.\n\n**Control mode:** \"Use the system default\" follows the mode chosen for the whole system. Simple (on/off) is easy to understand but lets the room swing more, especially on concrete floors. Advanced (PWM) holds the temperature steadier but needs 1–3 days to learn the room.\n\n**Fine-tuning** shows the values the zone uses now. A value you leave equal to the heating type's default (see the table) keeps following the heating type, so it changes with it if you change the type later:\n\n| Heating type | Cycle length | Shortest pulse | Pre-heat time | Reaction (kp) | Patience (ki) | Hysteresis (Simple mode only) |\n|---|---|---|---|---|---|---|\n| Floor heating in concrete (slow) | 30 min | 5 min | 150 min | 40 | 4 | 0.3 °C |\n| Floor heating, light build-up (wood or battens) | 20 min | 4 min | 60 min | 50 | 8 | 0.3 °C |\n| Radiators | 15 min | 3 min | 20 min | 60 | 15 | 0.5 °C |\n| Electric heating | 15 min | 1 min | 60 min | 50 | 8 | 0.3 °C |\n\nThe minimum on and off time (Simple mode) follow the shortest pulse unless you change them.\n\nThe next screen holds the zone's schedule.",
           "data": {
             "name": "Name",
             "sensors": "Temperature sensors",
@@ -339,16 +332,6 @@
       },
       "abort": {
         "reconfigure_successful": "The zone was updated."
-      },
-      "defaults_table": {
-        "heating_type": "Heating type",
-        "cycle": "Cycle length",
-        "min_pulse": "Shortest pulse",
-        "preheat": "Pre-heat time",
-        "kp": "Reaction (kp)",
-        "ki": "Patience (ki)",
-        "hysteresis": "Hysteresis (Simple mode only)",
-        "decimal_separator": "."
       }
     }
   },
@@ -483,6 +466,23 @@
       "watch_only": {
         "name": "Watch only"
       }
+    }
+  },
+  "exceptions": {
+    "advice_floor_concrete": {
+      "message": "For floor heating in concrete, Advanced is recommended. A concrete floor stores a lot of heat, and Advanced keeps the room steady where on/off would overshoot."
+    },
+    "advice_floor_light": {
+      "message": "For floor heating with a light or wooden floor, Advanced is recommended. It keeps the room steadier, but this floor reacts faster than concrete, so Simple also works if you prefer it."
+    },
+    "advice_radiator": {
+      "message": "For radiators, Simple is a fine choice too. Radiators react quickly, so on/off stays close to the target. Advanced gives a slightly steadier temperature."
+    },
+    "advice_electric": {
+      "message": "For electric heating, Simple is a fine choice too. It works like a classic thermostat. Advanced gives a slightly steadier temperature."
+    },
+    "advice_mix": {
+      "message": "With a mix of heating types, Advanced is the safe choice for floor heating. For rooms with radiators or electric heating you can choose Simple on that zone."
     }
   },
   "issues": {

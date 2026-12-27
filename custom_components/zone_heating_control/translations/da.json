@@ -73,13 +73,6 @@
           "frost_temp": "Varm en zone op til mindst denne temperatur, også uden for varmesæsonen. Lad feltet stå tomt for ingen frostsikring."
         }
       }
-    },
-    "advice": {
-      "floor_concrete": "Til gulvvarme i beton anbefales Avanceret. Et betongulv gemmer meget varme, og Avanceret holder rummet stabilt, hvor tænd/sluk ville skyde over målet.",
-      "floor_light": "Til gulvvarme med let gulv eller trægulv anbefales Avanceret. Den holder rummet mere stabilt, men gulvet reagerer hurtigere end beton, så Simpel virker også, hvis du foretrækker den.",
-      "radiator": "Til radiatorer er Simpel også et fint valg. Radiatorer reagerer hurtigt, så tænd/sluk holder sig tæt på måltemperaturen. Avanceret giver en lidt mere stabil temperatur.",
-      "electric": "Til elvarme er Simpel også et fint valg. Den virker som en klassisk termostat. Avanceret giver en lidt mere stabil temperatur.",
-      "mix": "Med en blanding af varmetyper er Avanceret det sikre valg til gulvvarme. I rum med radiatorer eller elvarme kan du vælge Simpel på zonen."
     }
   },
   "options": {
@@ -169,7 +162,7 @@
       "step": {
         "user": {
           "title": "Tilføj zone",
-          "description": "En zone er ét rum eller område med sin egen termostat, sine egne temperaturfølere og relæer.\n\n**Styring:** \"Brug anlæggets standard\" følger den styring, der er valgt for hele anlægget. Simpel (tænd/sluk) er let at forstå, men lader temperaturen svinge mere, især på betongulve. Avanceret (PWM) holder temperaturen mere stabil, men skal bruge 1–3 dage på at lære rummet at kende.\n\n**Finjustering** (foldet sammen nederst) er valgfri. Lad et felt stå tomt for at bruge værdien for zonens varmetype:\n\n{defaults_table}\n\nMindste tid tændt og slukket (Simpel) følger den korteste puls, medmindre du ændrer dem.\n\nPå næste skærm kan du tilføje tidspunkter med en anden temperatur (valgfrit).",
+          "description": "En zone er ét rum eller område med sin egen termostat, sine egne temperaturfølere og relæer.\n\n**Styring:** \"Brug anlæggets standard\" følger den styring, der er valgt for hele anlægget. Simpel (tænd/sluk) er let at forstå, men lader temperaturen svinge mere, især på betongulve. Avanceret (PWM) holder temperaturen mere stabil, men skal bruge 1–3 dage på at lære rummet at kende.\n\n**Finjustering** (foldet sammen nederst) er valgfri. Lad et felt stå tomt for at bruge værdien for zonens varmetype:\n\n| Varmetype | Cykluslængde | Korteste puls | Forvarmetid | Reaktion (kp) | Tålmodighed (ki) | Hysterese (kun Simpel) |\n|---|---|---|---|---|---|---|\n| Gulvvarme i beton (langsom) | 30 min | 5 min | 150 min | 40 | 4 | 0,3 °C |\n| Gulvvarme, let opbygning (træ eller strøer) | 20 min | 4 min | 60 min | 50 | 8 | 0,3 °C |\n| Radiatorer | 15 min | 3 min | 20 min | 60 | 15 | 0,5 °C |\n| Elvarme | 15 min | 1 min | 60 min | 50 | 8 | 0,3 °C |\n\nMindste tid tændt og slukket (Simpel) følger den korteste puls, medmindre du ændrer dem.\n\nPå næste skærm kan du tilføje tidspunkter med en anden temperatur (valgfrit).",
           "data": {
             "name": "Navn",
             "sensors": "Temperaturfølere",
@@ -217,7 +210,7 @@
         },
         "reconfigure": {
           "title": "Rediger zone",
-          "description": "En zone er ét rum eller område med sin egen termostat, sine egne temperaturfølere og relæer.\n\n**Styring:** \"Brug anlæggets standard\" følger den styring, der er valgt for hele anlægget. Simpel (tænd/sluk) er let at forstå, men lader temperaturen svinge mere, især på betongulve. Avanceret (PWM) holder temperaturen mere stabil, men skal bruge 1–3 dage på at lære rummet at kende.\n\n**Finjustering** viser de værdier, zonen bruger nu. En værdi, du lader være lig med varmetypens standard (se tabellen), bliver ved med at følge varmetypen, så den skifter med, hvis du senere skifter type:\n\n{defaults_table}\n\nMindste tid tændt og slukket (Simpel) følger den korteste puls, medmindre du ændrer dem.\n\nPå næste skærm finder du zonens tidsplan.",
+          "description": "En zone er ét rum eller område med sin egen termostat, sine egne temperaturfølere og relæer.\n\n**Styring:** \"Brug anlæggets standard\" følger den styring, der er valgt for hele anlægget. Simpel (tænd/sluk) er let at forstå, men lader temperaturen svinge mere, især på betongulve. Avanceret (PWM) holder temperaturen mere stabil, men skal bruge 1–3 dage på at lære rummet at kende.\n\n**Finjustering** viser de værdier, zonen bruger nu. En værdi, du lader være lig med varmetypens standard (se tabellen), bliver ved med at følge varmetypen, så den skifter med, hvis du senere skifter type:\n\n| Varmetype | Cykluslængde | Korteste puls | Forvarmetid | Reaktion (kp) | Tålmodighed (ki) | Hysterese (kun Simpel) |\n|---|---|---|---|---|---|---|\n| Gulvvarme i beton (langsom) | 30 min | 5 min | 150 min | 40 | 4 | 0,3 °C |\n| Gulvvarme, let opbygning (træ eller strøer) | 20 min | 4 min | 60 min | 50 | 8 | 0,3 °C |\n| Radiatorer | 15 min | 3 min | 20 min | 60 | 15 | 0,5 °C |\n| Elvarme | 15 min | 1 min | 60 min | 50 | 8 | 0,3 °C |\n\nMindste tid tændt og slukket (Simpel) følger den korteste puls, medmindre du ændrer dem.\n\nPå næste skærm finder du zonens tidsplan.",
           "data": {
             "name": "Navn",
             "sensors": "Temperaturfølere",
@@ -339,16 +332,6 @@
       },
       "abort": {
         "reconfigure_successful": "Zonen er opdateret."
-      },
-      "defaults_table": {
-        "heating_type": "Varmetype",
-        "cycle": "Cykluslængde",
-        "min_pulse": "Korteste puls",
-        "preheat": "Forvarmetid",
-        "kp": "Reaktion (kp)",
-        "ki": "Tålmodighed (ki)",
-        "hysteresis": "Hysterese (kun Simpel)",
-        "decimal_separator": ","
       }
     }
   },
@@ -483,6 +466,23 @@
       "watch_only": {
         "name": "Kun overvågning"
       }
+    }
+  },
+  "exceptions": {
+    "advice_floor_concrete": {
+      "message": "Til gulvvarme i beton anbefales Avanceret. Et betongulv gemmer meget varme, og Avanceret holder rummet stabilt, hvor tænd/sluk ville skyde over målet."
+    },
+    "advice_floor_light": {
+      "message": "Til gulvvarme med let gulv eller trægulv anbefales Avanceret. Den holder rummet mere stabilt, men gulvet reagerer hurtigere end beton, så Simpel virker også, hvis du foretrækker den."
+    },
+    "advice_radiator": {
+      "message": "Til radiatorer er Simpel også et fint valg. Radiatorer reagerer hurtigt, så tænd/sluk holder sig tæt på måltemperaturen. Avanceret giver en lidt mere stabil temperatur."
+    },
+    "advice_electric": {
+      "message": "Til elvarme er Simpel også et fint valg. Den virker som en klassisk termostat. Avanceret giver en lidt mere stabil temperatur."
+    },
+    "advice_mix": {
+      "message": "Med en blanding af varmetyper er Avanceret det sikre valg til gulvvarme. I rum med radiatorer eller elvarme kan du vælge Simpel på zonen."
     }
   },
   "issues": {

@@ -274,8 +274,8 @@ async def test_control_step_advice_matches_type(hass):
         advice[heating_type] = result["description_placeholders"]["advice"]
         hass.config_entries.flow.async_abort(result["flow_id"])
 
-    strings = _strings()["config"]["advice"]
-    assert advice == {key: strings[key] for key in advice}
+    strings = _strings()["exceptions"]
+    assert advice == {key: strings[f"advice_{key}"]["message"] for key in advice}
     assert "recommended" in advice["floor_concrete"]
     assert "Simple" in advice["radiator"]
     assert len(set(advice.values())) == 5
@@ -289,7 +289,7 @@ async def test_control_step_advice_matches_type(hass):
     )
     assert (
         result["description_placeholders"]["advice"]
-        == _strings("da")["config"]["advice"]["electric"]
+        == _strings("da")["exceptions"]["advice_electric"]["message"]
     )
 
 
@@ -449,28 +449,49 @@ async def test_zone_heating_type_defaults_to_the_system_type(hass):
     assert defaults(result["data_schema"])[CONF_HEATING_TYPE] == "floor_concrete"
 
 
-async def test_zone_form_shows_the_defaults_table(hass):
+def _expected_table_rows(language: str) -> list[str]:
+    texts = _strings(language)
+    names = texts["selector"]["heating_type"]["options"]
+    separator = "," if language == "da" else "."
+
+    def number(value: float, unit: str = "") -> str:
+        text = f"{value:g}".replace(".", separator)
+        return f"{text} {unit}" if unit else text
+
+    return [
+        "| "
+        + " | ".join(
+            (
+                names[key],
+                number(preset.cycle_min, "min"),
+                number(preset.min_pulse_min, "min"),
+                number(preset.preheat_min, "min"),
+                number(preset.kp),
+                number(preset.ki),
+                number(preset.hysteresis, "°C"),
+            )
+        )
+        + " |"
+        for key, preset in PRESETS.items()
+    ]
+
+
+def test_zone_form_descriptions_hold_the_defaults_table():
+    for language in ("en", "da"):
+        steps = _strings(language)["config_subentries"]["zone"]["step"]
+        for step in ("user", "reconfigure"):
+            lines = steps[step]["description"].splitlines()
+            table = [line for line in lines if line.startswith("|")]
+            assert table[1].startswith("|---"), (language, step)
+            assert table[2:] == _expected_table_rows(language), (language, step)
+            simple_only = "Simple mode only" if language == "en" else "kun Simpel"
+            assert simple_only in table[0], (language, step)
+
+
+async def test_zone_form_needs_no_placeholders(hass):
     entry = make_entry(hass, [])
     result = await start_zone_flow(hass, entry)
-    table = result["description_placeholders"]["defaults_table"]
-    lines = table.splitlines()
-    assert lines[0].startswith("| Heating type |")
-    assert "Simple mode only" in lines[0]
-    assert lines[1].startswith("|---")
-    assert len(lines) == 2 + len(PRESETS)
-    assert (
-        "| Floor heating in concrete (slow) | 30 min | 5 min | 150 min | 40 | 4 "
-        "| 0.3 °C |" in lines
-    )
-    assert "| Radiators | 15 min | 3 min | 20 min | 60 | 15 | 0.5 °C |" in lines
-
-    hass.config.language = "da"
-    result = await start_zone_flow(hass, entry)
-    table = result["description_placeholders"]["defaults_table"]
-    assert (
-        "| Radiatorer | 15 min | 3 min | 20 min | 60 | 15 | 0,5 °C |"
-        in table.splitlines()
-    )
+    assert not result.get("description_placeholders")
 
 
 async def test_zone_flow_two_steps_with_schedule(hass):
