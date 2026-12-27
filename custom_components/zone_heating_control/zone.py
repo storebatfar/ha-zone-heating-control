@@ -12,11 +12,10 @@ from typing import Any, Protocol
 
 from homeassistant.const import (
     ATTR_UNIT_OF_MEASUREMENT,
-    STATE_OFF,
     STATE_ON,
     UnitOfTemperature,
 )
-from homeassistant.core import CALLBACK_TYPE, Event, HomeAssistant, State, callback
+from homeassistant.core import CALLBACK_TYPE, Event, HomeAssistant, callback
 from homeassistant.helpers.event import (
     async_call_later,
     async_track_point_in_utc_time,
@@ -84,7 +83,6 @@ class ZoneController:
         self._unsub_cycle: CALLBACK_TYPE | None = None
         self._unsub_close: CALLBACK_TYPE | None = None
         self._unsub_start: CALLBACK_TYPE | None = None
-        self._unsub_schedule: CALLBACK_TYPE | None = None
         self._unsub_loss: CALLBACK_TYPE | None = None
         self._unsubs: list[CALLBACK_TYPE] = []
         self._started_at: datetime | None = None
@@ -121,10 +119,6 @@ class ZoneController:
 
     async def async_start(self, delay_s: int = 0) -> None:
         self._running = True
-        if self._config.schedule:
-            self._unsub_schedule = async_track_state_change_event(
-                self._hass, [self._config.schedule], self._schedule_changed
-            )
         if delay_s > 0:
             self._unsub_start = async_call_later(
                 self._hass, delay_s, self._start_after_delay
@@ -139,7 +133,6 @@ class ZoneController:
             "_unsub_cycle",
             "_unsub_close",
             "_unsub_start",
-            "_unsub_schedule",
             "_unsub_loss",
         ):
             unsub = getattr(self, name)
@@ -250,17 +243,12 @@ class ZoneController:
             await self._drive(self._open_s(), 0.0, now)
         self._notify()
 
-    @callback
-    def _schedule_changed(self, _event: Event) -> None:
-        self._hass.async_create_task(self._async_recalculate_if_running())
-
     async def _async_recalculate_if_running(self) -> None:
         await self.async_recalculate(only_if_running=True)
 
     def _evaluate(self, now: datetime, dt_hours: float, *, persist: bool) -> None:
         temp = self.current_temperature
         self._note_reading(now, temp)
-        schedule_on, next_event = self._read_schedule()
         result = effective_target(
             TargetInputs(
                 now=now,
@@ -268,9 +256,9 @@ class ZoneController:
                 zone_target=self.runtime.target,
                 current_temp=temp,
                 frost_latched=self._frost_latched,
-                schedule_on=schedule_on,
-                schedule_next_event=next_event,
-                setback_degrees=self._config.setback,
+                schedule_on=None,
+                schedule_next_event=None,
+                setback_degrees=0.0,
                 preheat=self._config.preheat,
                 **self._host.target_inputs_base(),
             )
@@ -489,18 +477,3 @@ class ZoneController:
         if unit in (UnitOfTemperature.FAHRENHEIT, UnitOfTemperature.KELVIN):
             return TemperatureConverter.convert(value, unit, UnitOfTemperature.CELSIUS)
         return value
-
-    def _read_schedule(self) -> tuple[bool | None, datetime | None]:
-        if not self._config.schedule:
-            return None, None
-        state: State | None = self._hass.states.get(self._config.schedule)
-        if state is None or state.state not in (STATE_ON, STATE_OFF):
-            return None, None
-        next_event = state.attributes.get("next_event")
-        if isinstance(next_event, str):
-            next_event = dt_util.parse_datetime(next_event)
-        if not isinstance(next_event, datetime):
-            next_event = None
-        elif next_event.tzinfo is None:
-            next_event = next_event.replace(tzinfo=dt_util.UTC)
-        return state.state == STATE_ON, next_event

@@ -20,6 +20,16 @@ CONF_USE_WATCHDOG = "use_watchdog"
 CONF_FALLBACK_SHARE = "fallback_share"
 CONF_HEARTBEAT_TIMEOUT = "heartbeat_timeout"
 CONF_FROST_TEMP = "frost_temp"
+CONF_SYSTEM_HEATING_TYPE = "system_heating_type"
+CONF_DEFAULT_MODE = "default_control_mode"
+
+HEATING_MIX = "mix"
+
+MODE_SIMPLE = "simple"
+MODE_ADVANCED = "advanced"
+MODE_DEFAULT = "default"
+
+MAX_INTERVALS = 3
 
 CONF_NAME = "name"
 CONF_HEATING_TYPE = "heating_type"
@@ -27,8 +37,11 @@ CONF_SENSORS = "sensors"
 CONF_RELAYS = "relays"
 CONF_MIN_TEMP = "min_temp"
 CONF_MAX_TEMP = "max_temp"
-CONF_SCHEDULE = "setback_schedule"
-CONF_SETBACK = "setback_degrees"
+CONF_CONTROL_MODE = "control_mode"
+CONF_HYSTERESIS = "hysteresis"
+CONF_MIN_ON = "min_on_minutes"
+CONF_MIN_OFF = "min_off_minutes"
+CONF_INTERVALS = "intervals"
 CONF_CYCLE = "cycle_minutes"
 CONF_MIN_PULSE = "min_pulse_minutes"
 CONF_PREHEAT = "preheat_minutes"
@@ -42,13 +55,15 @@ SYSTEM_DEFAULTS: dict[str, Any] = {
     CONF_FALLBACK_SHARE: 30,
     CONF_HEARTBEAT_TIMEOUT: 15,
     CONF_FROST_TEMP: None,
+    CONF_SYSTEM_HEATING_TYPE: HEATING_MIX,
+    CONF_DEFAULT_MODE: MODE_ADVANCED,
 }
 
 ZONE_DEFAULTS: dict[str, Any] = {
     CONF_MIN_TEMP: 5,
     CONF_MAX_TEMP: 30,
-    CONF_SETBACK: 2.0,
-    CONF_SCHEDULE: None,
+    CONF_CONTROL_MODE: MODE_DEFAULT,
+    CONF_INTERVALS: [],
 }
 
 STORAGE_VERSION = 1
@@ -67,13 +82,14 @@ class HeatingPreset:
     kp: float
     ki: float
     hydronic: bool
+    hysteresis: float
 
 
 PRESETS: dict[str, HeatingPreset] = {
-    "floor_concrete": HeatingPreset(30, 5, 150, 40.0, 4.0, True),
-    "floor_light": HeatingPreset(20, 4, 60, 50.0, 8.0, True),
-    "radiator": HeatingPreset(15, 3, 20, 60.0, 15.0, True),
-    "electric": HeatingPreset(15, 1, 60, 50.0, 8.0, False),
+    "floor_concrete": HeatingPreset(30, 5, 150, 40.0, 4.0, True, 0.3),
+    "floor_light": HeatingPreset(20, 4, 60, 50.0, 8.0, True, 0.3),
+    "radiator": HeatingPreset(15, 3, 20, 60.0, 15.0, True, 0.5),
+    "electric": HeatingPreset(15, 1, 60, 50.0, 8.0, False, 0.3),
 }
 
 SENSOR_LOSS_AFTER = timedelta(minutes=10)

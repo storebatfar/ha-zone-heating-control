@@ -39,9 +39,7 @@ from .const import (
     CONF_PUMP_RUN_ON,
     CONF_PUMP_START_DELAY,
     CONF_RELAYS,
-    CONF_SCHEDULE,
     CONF_SENSORS,
-    CONF_SETBACK,
     CONF_USE_WATCHDOG,
     DOMAIN,
     PRESETS,
@@ -302,7 +300,6 @@ class ZoneSubentryFlow(ConfigSubentryFlow):
 def _flatten(user_input: Mapping[str, Any]) -> dict[str, Any]:
     data = {key: value for key, value in user_input.items() if key != SECTION_ADVANCED}
     data[CONF_NAME] = data[CONF_NAME].strip()
-    data.setdefault(CONF_SCHEDULE, None)
     advanced = user_input.get(SECTION_ADVANCED) or {}
     for key in ADVANCED_KEYS:
         value = advanced.get(key)
@@ -369,7 +366,6 @@ def _zone_schema(values: Mapping[str, Any]) -> vol.Schema:
             ): _number(0, 100, 0.5, "%/°C/h"),
         }
     )
-    schedule = values.get(CONF_SCHEDULE)
     return vol.Schema(
         {
             vol.Required(CONF_NAME, default=current(CONF_NAME, vol.UNDEFINED)): (
@@ -405,14 +401,6 @@ def _zone_schema(values: Mapping[str, Any]) -> vol.Schema:
                 CONF_MAX_TEMP,
                 default=current(CONF_MAX_TEMP, ZONE_DEFAULTS[CONF_MAX_TEMP]),
             ): _number(5, 40, 0.5, "°C"),
-            vol.Optional(
-                CONF_SCHEDULE, description=_suggest(schedule)
-            ): selector.EntitySelector(
-                selector.EntitySelectorConfig(domain="schedule")
-            ),
-            vol.Required(
-                CONF_SETBACK, default=current(CONF_SETBACK, ZONE_DEFAULTS[CONF_SETBACK])
-            ): _number(0.5, 5, 0.5, "°C"),
             vol.Required(SECTION_ADVANCED): section(
                 advanced,
                 {"collapsed": not any(v is not None for v in advanced_values.values())},

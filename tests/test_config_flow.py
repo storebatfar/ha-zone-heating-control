@@ -26,7 +26,6 @@ from custom_components.zone_heating_control.const import (
     CONF_PUMP_RUN_ON,
     CONF_PUMP_START_DELAY,
     CONF_RELAYS,
-    CONF_SCHEDULE,
     CONF_SENSORS,
     CONF_USE_WATCHDOG,
     DOMAIN,
@@ -51,7 +50,6 @@ def zone_input(**overrides: Any) -> dict[str, Any]:
         "relays": ["switch.r1"],
         "min_temp": 5,
         "max_temp": 30,
-        "setback_degrees": 2,
         **overrides,
         "advanced": advanced,
     }
@@ -228,13 +226,11 @@ async def test_add_zone_subentry(hass):
         result["flow_id"],
         relays=["switch.r1", "switch.r2"],
         sensors=["sensor.a", "sensor.b"],
-        setback_schedule="schedule.natten",
     )
     assert result["type"] is FlowResultType.CREATE_ENTRY
     assert result["title"] == "Stue"
     assert result["data"]["relays"] == ["switch.r1", "switch.r2"]
     assert result["data"]["sensors"] == ["sensor.a", "sensor.b"]
-    assert result["data"]["setback_schedule"] == "schedule.natten"
     (subentry,) = entry.subentries.values()
     assert subentry.title == "Stue"
     assert subentry.subentry_type == "zone"
@@ -311,7 +307,7 @@ async def test_reconfigure_keeps_own_relays(hass):
 async def test_reconfigure_prefills_advanced_values(hass):
     entry = make_entry(
         hass,
-        [zone_data(subentry_id="a", cycle_minutes=25, kp=33, setback_schedule=None)],
+        [zone_data(subentry_id="a", cycle_minutes=25, kp=33)],
     )
     result = await start_zone_flow(hass, entry, "reconfigure", "a")
     (advanced_key,) = [k for k in result["data_schema"].schema if k == "advanced"]
@@ -369,7 +365,6 @@ async def test_blank_advanced_fields_store_none(hass):
     data = result["data"]
     for key in (CONF_CYCLE, CONF_MIN_PULSE, CONF_PREHEAT, CONF_KP, CONF_KI):
         assert data[key] is None
-    assert data[CONF_SCHEDULE] is None
     assert "advanced" not in data
 
 
