@@ -580,6 +580,21 @@
     },
     "month_short_dec": {
       "message": "12"
+    },
+    "problem_actuator": {
+      "message": "Ventilmotoren på {relays} trækker ingen strøm, selvom relæet er tændt. Tjek ledningerne eller ventilmotoren."
+    },
+    "problem_relay": {
+      "message": "{relays} kan ikke nås i Home Assistant. Tjek at enheden er online."
+    },
+    "problem_sensor": {
+      "message": "Ingen temperaturmåling i {minutes} minutter. Rummet kører med nødvarmeandelen, indtil der kommer en måling igen."
+    },
+    "problem_none": {
+      "message": "Ingen problemer"
+    },
+    "problem_and": {
+      "message": "og"
     }
   },
   "issues": {

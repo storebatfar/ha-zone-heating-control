@@ -197,6 +197,142 @@ async def test_problem_sensor_lists_reasons_and_relays(hass, make_system):
     assert state.attributes["relays"] == ["switch.stue"]
 
 
+ACTUATOR_EN = (
+    "The valve head on Garage 2 and Garage 1 draws no power even though the relay "
+    "is on. Check the wiring or the valve head."
+)
+SENSOR_EN = (
+    "No temperature reading for 10 minutes. The room runs the fallback share until "
+    "a reading returns."
+)
+
+
+def problem(hass):
+    return hass.states.get("binary_sensor.stue_problem")
+
+
+async def raise_problems(hass, system, problems):
+    zone = system.zones["stue"]
+    zone.problems.update(problems)
+    zone._notify()
+    await hass.async_block_till_done()
+
+
+async def explain(hass, make_system, language, problems, names=None):
+    hass.config.language = language
+    _, system = await setup_stue(make_system, hass)
+    for entity_id, name in {"switch.stue": "Stue relay", **(names or {})}.items():
+        hass.states.async_set(entity_id, "on", {"friendly_name": name})
+    await hass.async_block_till_done()
+    await raise_problems(hass, system, problems)
+    return problem(hass).attributes["message"]
+
+
+@pytest.mark.parametrize(
+    ("language", "expected"),
+    [
+        ("en", ACTUATOR_EN),
+        (
+            "da",
+            (
+                "Ventilmotoren på Garage 2 og Garage 1 trækker ingen strøm, selvom "
+                "relæet er tændt. Tjek ledningerne eller ventilmotoren."
+            ),
+        ),
+    ],
+)
+async def test_problem_message_names_both_actuator_relays(
+    hass, make_system, language, expected
+):
+    names = {"switch.garage_garage_2": "Garage 2", "switch.garage_1": "Garage 1"}
+    message = await explain(
+        hass,
+        make_system,
+        language,
+        {"actuator": ["switch.garage_garage_2", "switch.garage_1"]},
+        names,
+    )
+    assert message == expected
+
+
+@pytest.mark.parametrize(
+    ("language", "expected"),
+    [
+        (
+            "en",
+            (
+                "Stue relay can't be reached in Home Assistant. Check that the "
+                "device is online."
+            ),
+        ),
+        (
+            "da",
+            "Stue relay kan ikke nås i Home Assistant. Tjek at enheden er online.",
+        ),
+    ],
+)
+async def test_problem_message_for_an_unreachable_relay(
+    hass, make_system, language, expected
+):
+    hass.config.language = language
+    await setup_stue(make_system, hass)
+    hass.states.async_set("switch.stue", "unavailable", {"friendly_name": "Stue relay"})
+    await hass.async_block_till_done()
+    assert problem(hass).attributes["message"] == expected
+
+
+async def test_problem_message_falls_back_to_the_entity_id(hass, make_system):
+    _, system = await setup_stue(make_system, hass)
+    await raise_problems(hass, system, {"relay": ["switch.stue", "switch.gone"]})
+    assert problem(hass).attributes["message"] == (
+        "switch.stue and switch.gone can't be reached in Home Assistant. "
+        "Check that the device is online."
+    )
+
+
+@pytest.mark.parametrize(
+    ("language", "expected"),
+    [
+        ("en", SENSOR_EN),
+        (
+            "da",
+            (
+                "Ingen temperaturmåling i 10 minutter. Rummet kører med "
+                "nødvarmeandelen, indtil der kommer en måling igen."
+            ),
+        ),
+    ],
+)
+async def test_problem_message_for_a_lost_sensor(hass, make_system, language, expected):
+    assert await explain(hass, make_system, language, {"sensor": []}) == expected
+
+
+async def test_problem_message_joins_several_problems(hass, make_system):
+    message = await explain(
+        hass,
+        make_system,
+        "en",
+        {"sensor": [], "relay": ["switch.stue"]},
+    )
+    assert message == (
+        "Stue relay can't be reached in Home Assistant. Check that the device is "
+        f"online. {SENSOR_EN}"
+    )
+
+
+@pytest.mark.parametrize(
+    ("language", "expected"),
+    [("en", "No problems"), ("da", "Ingen problemer")],
+)
+async def test_problem_message_when_nothing_is_wrong(
+    hass, make_system, language, expected
+):
+    hass.config.language = language
+    await setup_stue(make_system, hass)
+    assert problem(hass).state == "off"
+    assert problem(hass).attributes["message"] == expected
+
+
 async def test_loop_open_follows_real_relays(hass, make_system):
     await setup_stue(make_system, hass)
     state = hass.states.get("binary_sensor.stue_loop_open")

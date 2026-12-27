@@ -13,8 +13,10 @@ from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from homeassistant.helpers.event import async_track_state_change_event
 
 from . import ZoneHeatingConfigEntry
+from .const import SENSOR_LOSS_AFTER
 from .entity import ZoneEntity
 from .system import SystemController
+from .texts import async_texts
 from .zone import ZoneController
 
 
@@ -37,6 +39,11 @@ class ZoneProblem(ZoneEntity, BinarySensorEntity):
 
     def __init__(self, system: SystemController, zone: ZoneController) -> None:
         super().__init__(system, zone, "problem")
+        self._texts: dict[str, str] = {}
+
+    async def async_added_to_hass(self) -> None:
+        self._texts = await async_texts(self.hass, "exceptions")
+        await super().async_added_to_hass()
 
     @property
     def is_on(self) -> bool:
@@ -48,7 +55,33 @@ class ZoneProblem(ZoneEntity, BinarySensorEntity):
         return {
             "reasons": sorted(problems),
             "relays": sorted({r for relays in problems.values() for r in relays}),
+            "message": self._message(problems),
         }
+
+    def _message(self, problems: dict[str, list[str]]) -> str | None:
+        if not self._texts:
+            return None
+        if not problems:
+            return self._texts["problem_none.message"]
+        minutes = int(SENSOR_LOSS_AFTER.total_seconds() // 60)
+        return " ".join(
+            self._texts[f"problem_{reason}.message"].format(
+                relays=self._names(problems[reason]), minutes=minutes
+            )
+            for reason in sorted(problems)
+        )
+
+    def _names(self, entity_ids: list[str]) -> str:
+        names = []
+        for entity_id in entity_ids:
+            state = self.hass.states.get(entity_id)
+            names.append(
+                (state.attributes.get("friendly_name") if state else None) or entity_id
+            )
+        if len(names) < 2:
+            return "".join(names)
+        joiner = self._texts["problem_and.message"]
+        return f"{', '.join(names[:-1])} {joiner} {names[-1]}"
 
 
 class ZoneLoopOpen(ZoneEntity, BinarySensorEntity):
