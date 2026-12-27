@@ -232,6 +232,12 @@ class ZoneController:
             now = dt_util.utcnow()
             before = self.result.target
             self._evaluate(now, 0.0, persist=False)
+            if (
+                before is None
+                and self.result.target is not None
+                and self._last_cycle is not None
+            ):
+                self._last_cycle = now
             if self._cycle_start is not None and self._on_off_active:
                 await self._drive_on_off(now, renew=False)
             elif self._restart_on_rise(before, now):
@@ -301,7 +307,7 @@ class ZoneController:
 
     async def _new_cycle(self, now: datetime) -> None:
         self._restart_cycle(now)
-        if self._last_cycle is None:
+        if self._last_cycle is None or self.result.target is None:
             dt_hours = 0.0
         else:
             dt_hours = (

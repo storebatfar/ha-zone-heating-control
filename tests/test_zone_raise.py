@@ -9,6 +9,7 @@ from homeassistant.util import dt as dt_util
 
 from custom_components.zone_heating_control.const import SENSOR_LOSS_AFTER
 
+from .common import set_temp
 from .test_zone_cycles import advance, make_zone
 from .test_zone_onoff import make_simple_zone
 
@@ -129,6 +130,35 @@ async def test_zone_turned_on_mid_cycle_opens_at_once(hass, freezer):
     await advance(hass, freezer, 600)
     await zone.async_set_hvac_on(True)
     assert zone._cycle_start == dt_util.utcnow()
-    assert zone.share == pytest.approx(40.0 + 4.0 * 600 / 3600)
-    assert relay.calls[-1] == ("open", 732)
+    assert zone.share == 40.0
+    assert zone.runtime.integral == 0.0
+    assert relay.calls[-1] == ("open", 720)
     assert zone.is_open
+
+
+async def test_off_longer_than_a_cycle_then_on_integrates_only_on_time(hass, freezer):
+    zone, relay, _ = await make_zone(hass)
+    await zone.async_set_hvac_on(False)
+    await advance(hass, freezer, 1800)
+    await advance(hass, freezer, 200)
+    await zone.async_set_hvac_on(True)
+    assert zone.runtime.integral == 0.0
+    assert relay.calls[-1] == ("open", 720 - 200)
+    await advance(hass, freezer, 1600)
+    assert zone.runtime.integral == pytest.approx(4.0 * 1600 / 3600)
+
+
+async def test_frost_latch_does_not_integrate_off_time(hass, freezer):
+    zone, _, host = await make_zone(hass, temp=10.0, start=False)
+    host.base["frost_temp"] = 5.0
+    zone.runtime.hvac_on = False
+    await zone.async_start()
+    await hass.async_block_till_done()
+    assert zone.result.target is None
+    await advance(hass, freezer, 1800)
+    set_temp(hass, "sensor.t", 4.0)
+    await hass.async_block_till_done()
+    await advance(hass, freezer, 1800)
+    assert zone.result.target is not None
+    assert zone.runtime.integral == 0.0
+    assert zone.share == pytest.approx(40.0 * (zone.result.target - 4.0))
