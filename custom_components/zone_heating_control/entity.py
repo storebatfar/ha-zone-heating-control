@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from typing import Any
+
 from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.entity import Entity
 
@@ -25,6 +27,15 @@ class SystemEntity(Entity):
         self.async_on_remove(self.system.add_listener(self.async_write_ha_state))
 
 
+def zone_device_fields(subentry_id: str, name: str) -> dict[str, Any]:
+    return {
+        "identifiers": {(DOMAIN, subentry_id)},
+        "name": name,
+        "manufacturer": "storebatfar",
+        "model": "Heating zone",
+    }
+
+
 class ZoneEntity(Entity):
     _attr_has_entity_name = True
     _attr_should_poll = False
@@ -37,11 +48,7 @@ class ZoneEntity(Entity):
         subentry_id = zone.config.subentry_id
         self._attr_unique_id = f"{subentry_id}_{key}"
         self._attr_device_info = DeviceInfo(
-            identifiers={(DOMAIN, subentry_id)},
-            name=zone.config.name,
-            manufacturer="storebatfar",
-            model="Heating zone",
-            via_device=(DOMAIN, system.entry.entry_id),
+            **zone_device_fields(subentry_id, zone.config.name)
         )
 
     async def async_added_to_hass(self) -> None:

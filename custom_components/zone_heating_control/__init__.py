@@ -5,7 +5,7 @@ from __future__ import annotations
 import logging
 
 from homeassistant.config_entries import ConfigEntry
-from homeassistant.const import Platform
+from homeassistant.const import CONF_NAME, Platform
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers import device_registry as dr
@@ -30,6 +30,7 @@ from .const import (
     SUBENTRY_ZONE,
 )
 from .device_check import issue_id as output_config_issue_id
+from .entity import zone_device_fields
 from .relays import async_close_relays, open_on_for
 from .shelly_discovery import ShellyOutput, find_shelly_device, find_shelly_output
 from .shelly_rpc import ShellyRpc
@@ -105,13 +106,23 @@ async def async_migrate_entry(
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: ZoneHeatingConfigEntry) -> bool:
-    dr.async_get(hass).async_get_or_create(
+    registry = dr.async_get(hass)
+    system_device = registry.async_get_or_create(
         config_entry_id=entry.entry_id,
         identifiers={(DOMAIN, entry.entry_id)},
         name=entry.title,
         manufacturer="storebatfar",
         model="Zone Heating Control",
     )
+    for sub in entry.subentries.values():
+        if sub.subentry_type != SUBENTRY_ZONE:
+            continue
+        zone_device = registry.async_get_or_create(
+            config_entry_id=entry.entry_id,
+            config_subentry_id=sub.subentry_id,
+            **zone_device_fields(sub.subentry_id, sub.data[CONF_NAME]),
+        )
+        registry.async_update_device(zone_device.id, via_device_id=system_device.id)
     if any(
         sub.data.get(CONF_INTERVALS)
         for sub in entry.subentries.values()

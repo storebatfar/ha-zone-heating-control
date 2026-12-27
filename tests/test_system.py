@@ -211,7 +211,10 @@ async def test_entering_watch_only_closes_relays_once(hass, make_system, rpcs, f
     _, system = await make_system([stue(hass)])
     rpcs[MAC].calls.clear()
     await hass.services.async_call(
-        "switch", "turn_on", {"entity_id": "switch.gulvvarme_watch_only"}, blocking=True
+        "switch",
+        "turn_on",
+        {"entity_id": "switch.gulvvarme_test_mode_relays_not_switched"},
+        blocking=True,
     )
     await hass.async_block_till_done()
     assert system.watch_only

@@ -57,7 +57,7 @@ class ZoneClimate(ZoneEntity, ClimateEntity):
 
     @property
     def hvac_action(self) -> HVACAction:
-        if self.zone.is_open:
+        if self.zone.is_open and not self.system.watch_only:
             return HVACAction.HEATING
         if not self.zone.runtime.hvac_on or self.zone.result.mode is Mode.OFF:
             return HVACAction.OFF
@@ -86,6 +86,7 @@ class ZoneClimate(ZoneEntity, ClimateEntity):
             "share": round(self.zone.share, 1),
             "control_mode": self.zone.config.mode,
             "preheating": result.mode is Mode.PREHEAT,
+            "test_mode": self.system.watch_only,
         }
 
     async def async_set_temperature(self, **kwargs: Any) -> None:

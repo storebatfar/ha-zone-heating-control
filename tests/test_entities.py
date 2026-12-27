@@ -18,7 +18,7 @@ from .common import MAC, SYSTEM_ENTRY_ID, add_shelly_switch, set_temp, zone_data
 
 SYSTEM_ENTITIES = (
     "switch.gulvvarme_heating_season",
-    "switch.gulvvarme_watch_only",
+    "switch.gulvvarme_test_mode_relays_not_switched",
     "switch.gulvvarme_vacation",
     "number.gulvvarme_vacation_temperature",
     "datetime.gulvvarme_vacation_ends",
@@ -101,6 +101,69 @@ async def test_climate_idle_when_on_and_closed(hass, make_system):
     add_shelly_switch(hass, "switch.stue", MAC, 0)
     await make_system([zone_data(subentry_id="stue")])
     assert hass.states.get("climate.stue").attributes["hvac_action"] == "idle"
+
+
+async def test_card_idle_in_test_mode(hass, make_system):
+    await setup_stue(make_system, hass, watch_only=True)
+    state = hass.states.get("climate.stue")
+    assert state.state == "heat"
+    assert state.attributes["hvac_action"] == "idle"
+    assert state.attributes["share"] == 40.0
+
+
+async def test_card_off_stays_off_in_test_mode(hass, make_system):
+    await setup_stue(make_system, hass, watch_only=True)
+    await hass.services.async_call(
+        "climate",
+        "set_hvac_mode",
+        {"entity_id": "climate.stue", "hvac_mode": "off"},
+        blocking=True,
+    )
+    assert hass.states.get("climate.stue").attributes["hvac_action"] == "off"
+
+
+async def test_test_mode_attribute(hass, make_system):
+    _, system = await setup_stue(make_system, hass, watch_only=True)
+    assert hass.states.get("climate.stue").attributes["test_mode"] is True
+    await system.async_set_watch_only(False)
+    await hass.async_block_till_done()
+    state = hass.states.get("climate.stue")
+    assert state.attributes["test_mode"] is False
+    assert state.attributes["hvac_action"] == "heating"
+
+
+async def test_watch_only_switch_keeps_entity_id_with_new_name(hass, make_system):
+    entities = er.async_get(hass)
+    old = entities.async_get_or_create(
+        "switch",
+        DOMAIN,
+        f"{SYSTEM_ENTRY_ID}_watch_only",
+        suggested_object_id="gulvvarme_kun_overvagning",
+    )
+    assert old.entity_id == "switch.gulvvarme_kun_overvagning"
+    await setup_stue(make_system, hass)
+    state = hass.states.get("switch.gulvvarme_kun_overvagning")
+    assert state is not None
+    assert state.attributes["friendly_name"] == (
+        "Gulvvarme Test mode (relays not switched)"
+    )
+    assert (
+        entities.async_get(old.entity_id).unique_id == f"{SYSTEM_ENTRY_ID}_watch_only"
+    )
+
+
+async def test_no_via_device_deprecation(hass, make_system, caplog):
+    caplog.set_level("DEBUG")
+    await setup_stue(make_system, hass)
+    frame_logs = [r for r in caplog.records if r.name == "homeassistant.helpers.frame"]
+    assert not frame_logs
+    assert "via_device" not in caplog.text.replace("via_device_id", "")
+    devices = dr.async_get(hass)
+    system_device = devices.async_get_device({(DOMAIN, SYSTEM_ENTRY_ID)})
+    zone_device = devices.async_get_device({(DOMAIN, "stue")})
+    assert zone_device.via_device_id == system_device.id
+    zone_entity = next(e for e in hass.data["entity_components"]["climate"].entities)
+    assert "via_device" not in zone_entity.device_info
 
 
 async def test_problem_sensor_lists_reasons_and_relays(hass, make_system):

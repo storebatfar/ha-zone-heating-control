@@ -45,7 +45,7 @@ def test_en_matches_strings_and_da_has_same_keys():
 def test_danish_entity_names():
     entity = _load(PACKAGE / "translations" / "da.json")["entity"]
     assert entity["switch"]["heating_season"]["name"] == "Opvarmning"
-    assert entity["switch"]["watch_only"]["name"] == "Kun overvågning"
+    assert entity["switch"]["watch_only"]["name"] == "Testtilstand (styrer ikke relæer)"
     assert entity["switch"]["vacation"]["name"] == "Ferie"
     assert entity["number"]["vacation_target"]["name"] == "Ferietemperatur"
     assert entity["datetime"]["vacation_return"]["name"] == "Ferie slutter"
@@ -171,3 +171,20 @@ def test_issue_guard_rejects_what_hassfest_rejects():
     ):
         with pytest.raises(AssertionError):
             _check_issue(bad, "bad")
+
+
+def test_no_user_facing_text_says_watch_only():
+    for name in ("strings.json", "translations/en.json", "translations/da.json"):
+        text = (PACKAGE / name).read_text().lower()
+        for phrase in ("watch-only", "watch only", "kun overvågning"):
+            assert phrase not in text, (name, phrase)
+
+
+def test_setup_safety_step_explains_test_mode():
+    for name, phrase in (
+        ("strings.json", "starts in test mode"),
+        ("translations/en.json", "starts in test mode"),
+        ("translations/da.json", "starter i testtilstand"),
+    ):
+        step = _load(PACKAGE / name)["config"]["step"]["safety"]
+        assert phrase in step["description"], name
