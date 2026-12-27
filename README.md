@@ -36,7 +36,7 @@ explained below in plain words, including what happens if you raise or lower it.
 - **The values in use are visible.** Each zone shows its control mode, heating type,
   cycle length, shortest pulse, pre-heat time and Simple-mode values as sensors, plus what
   the schedule is doing now and when it changes next. Reaction (kp) and patience (ki) are
-  shown filled in under **Edit zone**.
+  shown in the **Expert** box under **Edit zone**.
 - English and Danish UI.
 
 ## Requirements
@@ -121,26 +121,37 @@ new zones. Existing zones keep their own heating type.
 
 ### Adding zones
 
-Open the integration and choose **Add zone**. The first screen asks for:
+Open the integration and choose **Add zone**. Adding a zone takes three screens.
+
+**1. The room.**
 
 - **Name.**
 - **Temperature sensors.** One or more. The zone uses their average and skips sensors
   that are unavailable.
 - **Relays.** One or more switches. A relay can belong to only one zone, and it cannot
   be the pump.
-- **Heating type.** Pre-filled with the system's type. Sets the starting values. The
-  screen shows a table with the values for each type.
-- **Control mode.** "Use the system default", Simple (on/off) or Advanced (PWM).
-- **Lowest and highest target.** Defaults 5 and 30 °C.
-- **Fine-tuning.** A collapsed section at the bottom with the tuning values. You don't
-  have to open it. Leave a field empty to use the heating type's value. Each field says
-  which control mode uses it. See [Settings explained](#settings-explained).
+- **Heating type.** Pre-filled with the system's type. It sets the starting values on the
+  next screen.
+- **Control mode.** "Use the system default", Simple (on/off) or Advanced (PWM). The
+  screen explains both. The next screen depends on this choice.
 
-The second screen is the [schedule](#schedules-and-intervals). It is optional: press
-**Submit** to skip it.
+**2. Simple settings or Advanced settings.** Only the settings for the room's control
+mode are shown.
 
-If a value in Fine-tuning or in an interval is wrong, the error appears on that section
-(Fine-tuning, or Interval 1, 2 or 3). Open the section to fix it.
+- **Simple (on/off):** lowest and highest target and hysteresis. A collapsed
+  **Fine-tuning** box holds the pre-heat time and the shortest time on/off.
+- **Advanced (PWM):** lowest and highest target, cycle length, shortest pulse and pre-heat
+  time. A collapsed **Expert** box holds reaction (kp) and patience (ki).
+
+Every field is filled in with the value the room will use, so you can just press
+**Submit**. You don't have to open the collapsed boxes. Each setting is explained in
+[Settings explained](#settings-explained).
+
+**3. Schedule.** See [Schedules and intervals](#schedules-and-intervals). It is optional:
+press **Submit** to skip it.
+
+If a value inside Fine-tuning or an interval is wrong, the error appears on that box
+(Fine-tuning, or Interval 1, 2 or 3). Open the box to fix it.
 
 Power sensors are found on their own. For a Shelly relay it uses the matching
 `-power` sensor of that output. For any other relay it uses the single power sensor on
@@ -148,11 +159,14 @@ the relay's device, if there is exactly one. There is nothing to configure.
 
 ### Editing a zone
 
-Open the zone's menu (the three dots) and choose **Edit zone** to change it. The
-Fine-tuning fields show the values the zone uses now, not empty fields. A value you leave
-equal to the heating type's default keeps following the heating type, so if you later
-change the heating type, it moves with it. A value you change is kept as your own. The
-next screen holds the zone's schedule.
+Open the zone's menu (the three dots) and choose **Edit zone** to change it. You go
+through the same three screens. The fields show the values the zone uses now.
+
+- A value you leave equal to the heating type's default keeps following the heating
+  type. If you later change the heating type, it moves with it.
+- A value you change is kept as your own, and stays when you change the heating type.
+- If you switch the control mode, the second screen shows the settings for the new mode.
+  The settings for the old mode are kept, unused, in case you switch back.
 
 ### Watch-only is on after install
 
@@ -195,8 +209,8 @@ If you are unsure, keep Advanced. You can change the mode per zone at any time.
   [hysteresis](#hysteresis), and closes when it reaches the target. In between it keeps
   doing what it was doing.
 - It checks again on every temperature change and every target change.
-- A [minimum on and off time](#minimum-on-time-and-minimum-off-time) stops it switching
-  every few minutes.
+- A [shortest time on/off](#fine-tuning-shortest-time-onoff) stops it switching every few
+  minutes.
 - The share sensor shows 100 % while the loop is open and 0 % while it is closed.
 - Safety is the same as in Advanced. On a Shelly, an open loop is held open with pulses
   that end on the device after the cycle length plus one minute, renewed every cycle. So
@@ -216,7 +230,8 @@ of the cycle. The controller has two parts:
 - **Patience (ki)** slowly builds up the steady share the room needs to hold its
   temperature. This is the part that "learns" the room over 1–3 days.
 
-This suits slow heating such as a concrete floor, where on/off control overshoots.
+This suits slow heating such as a concrete floor, where on/off control overshoots. See
+[How kp and ki settle a room](#how-kp-and-ki-settle-a-room) for an example.
 
 ## Settings explained
 
@@ -224,117 +239,184 @@ The heating type sets starting values. They are a good place to begin, not tuned
 for your house. Watch how a zone behaves for a few days before you change anything, and
 change one value at a time.
 
+The settings below are in the order you meet them when you add or edit a zone.
+
 ### Defaults per heating type
 
-| Heating type | Cycle length | Shortest pulse | Pre-heat time | Reaction (kp) | Patience (ki) | Hysteresis | Minimum on / off time | Water-based |
+| Heating type | Cycle length | Shortest pulse | Pre-heat time | Reaction (kp) | Patience (ki) | Hysteresis | Shortest time on/off | Water-based |
 |---|---|---|---|---|---|---|---|---|
-| Floor heating in concrete | 30 min | 5 min | 150 min | 40 | 4 | 0.3 °C | 5 min | yes |
-| Floor heating, light build-up (wood or battens) | 20 min | 4 min | 60 min | 50 | 8 | 0.3 °C | 4 min | yes |
+| Floor heating in concrete | 30 min | 5 min | 150 min | 40 | 4 | 0.5 °C | 5 min | yes |
+| Floor heating, light build-up (wood or battens) | 20 min | 4 min | 60 min | 50 | 8 | 0.5 °C | 4 min | yes |
 | Radiators | 15 min | 3 min | 20 min | 60 | 15 | 0.5 °C | 3 min | yes |
-| Electric heating (relay switches the heater directly) | 15 min | 1 min | 60 min | 50 | 8 | 0.3 °C | 1 min | no |
+| Electric heating (relay switches the heater directly) | 15 min | 1 min | 60 min | 50 | 8 | 0.5 °C | 1 min | no |
 
-- Cycle length, shortest pulse, reaction and patience are used in **Advanced** mode.
-- Hysteresis and minimum on/off time are used in **Simple** mode.
-- Pre-heat time is used in both.
-- Minimum on and off time follow the shortest pulse unless you set them yourself.
-- The cycle length also matters in Simple mode on a Shelly: it sets how long each
-  self-ending pulse lasts.
+- Cycle length, shortest pulse, reaction and patience are **Advanced** settings.
+- Hysteresis and shortest time on/off are **Simple** settings.
+- Pre-heat time is used in both, so it is on both screens.
+- The shortest time on/off follows the shortest pulse unless you set it yourself.
+- A Simple zone still has a cycle length, from its heating type. It isn't on the Simple
+  screen, but on a Shelly it sets how long each self-ending pulse lasts, and the shortest
+  time on/off must be shorter than it.
 
-### Heating type
+### Screen 1: the room
+
+#### Heating type
 
 What heats this zone. It sets all the starting values in the table above and whether the
 zone is water-based (only water-based zones start the pump and care about the valve
 type). Changing it moves every value you haven't set yourself.
 
-### Control mode
+#### Control mode
 
 "Use the system default", Simple (on/off) or Advanced (PWM). See
-[Which mode should I choose?](#which-mode-should-i-choose).
+[Which mode should I choose?](#which-mode-should-i-choose). It decides which settings the
+next screen shows.
 
-### Lowest and highest target
+### Screen 2: Simple settings
+
+#### Lowest and highest target
 
 Default 5 and 30 °C. The thermostat card and interval temperatures can't go outside this
-range. Use it to stop anyone setting a bathroom floor to 30 °C.
+range. Use it to stop anyone setting a bathroom floor to 30 °C. The lowest target must be
+below the highest.
 
-### Cycle length
+#### Hysteresis
 
-Advanced mode: the length of one heating period. The loop is open for part of it, for
-example 9 of 30 minutes, and closed for the rest.
+Default 0.5 °C for every heating type. Allowed 0.1–3.0 °C.
 
-- **Higher:** fewer valve movements and less wear, but the zone reacts more slowly.
-- **Lower:** reacts faster, but the valves move more often.
+The room heats until it reaches the target, then waits until it has cooled by this much
+before heating again. Example: at a 21 °C target with 0.5 °C hysteresis, the loop opens
+when the room drops below 20.5 °C and closes again at 21 °C.
 
-In both modes a Shelly ends each pulse by itself after about this time, so if Home
-Assistant stops, a loop can't stay open for longer.
+- **Higher:** fewer switches, but bigger swings in temperature.
+- **Lower:** a steadier temperature, but more switching.
 
-### Shortest pulse
+#### Fine-tuning: pre-heat time
 
-Advanced mode: the shortest time the loop is opened or closed. A share that would give a
-shorter opening becomes 0 %. A share that would leave a shorter gap becomes 100 %. Valve
-heads need a few minutes to move, so very short openings do nothing useful. It must be
-less than half the cycle length.
+Collapsed by default. See [Pre-heat time](#pre-heat-time) below. It works the same in
+both modes.
 
-- **Higher:** protects the valves, but control is coarser.
-- **Lower:** finer control, but valve heads may not have time to open.
+#### Fine-tuning: shortest time on/off
 
-### Pre-heat time
+Collapsed by default. Default: the heating type's shortest pulse (5, 4, 3 or 1 minutes).
 
-Both modes: how long before a warmer period starts the zone begins heating, so the room
-is warm on time. A warmer period is an interval with a higher temperature, the end of an
-interval that returns to a higher normal temperature, or the end of vacation. Pre-heat is
-only used when the temperature goes up, so the room never cools early.
+The least time a loop stays open, or stays closed, before it can switch again. Once the
+loop has opened, it stays open at least this long, even if the room reaches the target
+sooner. Once it has closed, it stays closed at least this long. This stops the valve
+flipping back and forth when the temperature hovers at the edge, which wears the valves
+and the heat pump.
 
-- **Higher:** the room is surely warm on time, but heats for longer than needed.
-- **Lower:** saves energy, but a slow floor may not be warm on time.
+It is one field, saved as both the shortest time on and the shortest time off. The two
+show as separate sensors. It must be shorter than the zone's cycle length; if it isn't,
+the error shows on the Fine-tuning box and names the cycle length.
 
-A concrete slab reacts over hours, so it starts early.
-
-### Reaction (kp)
-
-Advanced mode: percent of heating per degree the room is too cold. With kp 40, a room
-1 °C too cold gets 40 % of the cycle from this part alone.
-
-- **Higher:** reacts harder and faster, but can overshoot the target.
-- **Lower:** calmer, but slower to catch up.
-
-If a room swings above and below its target, lower kp.
-
-### Patience (ki)
-
-Advanced mode: percent of heating added per degree and per hour while the room stays too
-cold. This part builds up slowly and finds the steady share the room needs to hold its
-temperature. It is kept between 0 and 100 % and stops growing while the share is at its
-limit.
-
-- **Higher:** closes a lasting gap faster, but the temperature can go up and down.
-- **Lower:** calmer, but takes longer to settle.
-
-If a room settles below the target and stays there, raise ki a little. Concrete floors
-need low values and patience.
-
-### Hysteresis
-
-Simple mode: how far the room may drop below the target before the heat comes on.
-Example: target 21 °C and hysteresis 0.3 °C means the loop opens when the room drops
-below 20.7 °C and closes again when it reaches 21 °C.
-
-- **Higher:** fewer starts, but a bigger swing in temperature.
-- **Lower:** the room stays closer to the target, but the heat starts more often.
-
-### Minimum on time and minimum off time
-
-Simple mode. Once the loop has opened, it stays open at least the minimum on time, even
-if the room reaches the target sooner. Once it has closed, it stays closed at least the
-minimum off time. This stops it switching every few minutes, which wears the valves and
-the heat pump. Both follow the shortest pulse unless you set them, and both must be
-shorter than the cycle length.
-
-- **Higher:** fewer starts, but a little more overshoot (on time) or a little more
-  cooling (off time).
+- **Higher:** fewer switches, but bigger swings: a little more overshoot after the loop
+  opens, a little more cooling after it closes.
 - **Lower:** follows the target more closely, but switches more often.
 
 These timers are not remembered across a Home Assistant restart or a reload of the
 integration. Right after one, the zone may switch once without waiting for them.
+
+### Screen 2: Advanced settings
+
+The lowest and highest target are the same as in
+[Simple](#lowest-and-highest-target).
+
+#### Cycle length
+
+How often the room re-decides how much heat it needs. Each cycle the loop is open for a
+share of the time and closed for the rest. Example: a 30-minute cycle with a 20 % share
+means open 6 minutes and closed 24 minutes, every half hour.
+
+- **Higher:** fewer switches and less valve wear, but less even heat and slower reaction.
+- **Lower:** smoother heat, but more switching. Valve heads need 3–5 minutes to open, so
+  very short cycles waste time.
+
+On a Shelly each pulse ends on the device by itself after about this time, so if Home
+Assistant stops, a loop can't stay open for longer.
+
+#### Shortest pulse
+
+A share shorter than this rounds down to "closed", and one that would leave less than this
+closed rounds up to "open the whole cycle". This is because valve heads can't do very
+short openings. Example: with a 30-minute cycle and a 5-minute shortest pulse, a 10 %
+share (3 minutes) stays closed, and a 90 % share (27 minutes) opens for the whole cycle.
+It must be less than half the cycle length.
+
+- **Higher:** protects the valve heads and avoids pointless short openings, but control
+  is coarser.
+- **Lower:** finer control, but valve heads may not have time to open.
+
+#### Pre-heat time
+
+Used in both modes. In Simple it sits in the Fine-tuning box.
+
+How early the room starts heating before a scheduled rise, so it's warm when the rise is
+due. Example: an interval at 22 °C from 16:00 with a pre-heat time of 150 minutes starts
+heating at 13:30.
+
+- Only for rises. When the temperature goes down, the change happens on time, so the room
+  never cools early.
+- A rise is an interval with a higher temperature, the end of an interval that returns to
+  a higher normal temperature, or the end of vacation. So it is also used to warm the
+  house before you come home from vacation, if you set a return date.
+- Longer for slow concrete floors, shorter for radiators.
+
+- **Higher:** the room is surely warm on time, but it warms early and uses more energy.
+- **Lower:** saves energy, but the room may still be cold when the rise is due.
+
+#### Expert: reaction (kp)
+
+Collapsed by default. How hard the room reacts to being too cold right now: share added,
+in percent, per °C below the target. With kp 40, a room 0.5 °C too cold gets 20 % from
+this part, and 1 °C too cold gets 40 %. When the room is at the target, this part is 0.
+When the room is too warm, it takes share away.
+
+- **Higher:** reacts faster, but overshoots more on slow floors.
+- **Lower:** calmer, but slower to recover.
+
+#### Expert: patience (ki)
+
+Collapsed by default. How fast the room learns the share it needs to hold the target:
+percent added per hour for each °C it's still too cold (and taken away while it is too
+warm). This learned share is what holds 21 °C on a normal day. It is kept between 0 and
+100 % and stops growing while the total share is at its limit.
+
+- **Higher:** learns faster, but the temperature can swing slowly up and down.
+- **Lower:** settles more slowly after the weather changes.
+
+#### When to change kp and ki
+
+Almost nobody needs to. The defaults suit the heating type, and a room needs 1–3 days to
+settle before you can judge it. Only change kp or ki if a room keeps overshooting or keeps
+lagging, and change one at a time.
+
+- The room swings above and below the target: lower kp.
+- The room settles below the target and stays there for days: raise ki a little.
+
+#### How kp and ki settle a room
+
+A room with a concrete floor (kp 40, ki 4). The target is 21 °C, and the room starts at
+20 °C.
+
+1. **At the start** the room is 1 °C too cold. Reaction gives 40 %. Patience has learned
+   nothing yet, so it adds 0 %. The loop is open 40 % of each cycle.
+2. **Over the first hours** the slab warms slowly and the room creeps up. Reaction gives
+   less as the gap shrinks, while patience keeps adding a little every hour the room is
+   still too cold. After about five hours the room is perhaps 0.5 °C too cold: reaction
+   gives 20 %, patience has built up to around 15 %, so the loop is open 35 %.
+3. **When the room reaches 21 °C** the reaction part is 0. Patience has built up to about
+   25 %, and that learned 25 % is what keeps the room at 21 °C. The loop is now open
+   about a quarter of each cycle, all day.
+4. **After that** there are only small corrections. If the room goes 0.2 °C over, reaction
+   takes 8 % off at once and patience shrinks a little each hour. When the weather turns
+   colder, the room drops a little, and patience slowly learns a higher share.
+
+With ki 4, a gap of 0.1 °C changes the learned share by only 0.4 % per hour. That is why a
+concrete floor needs patience.
+
+The learned share is kept across restarts, so a restart does not send the room back to the
+start of this story. It is dropped if it is older than 6 hours.
 
 ## Schedules and intervals
 
@@ -548,12 +630,14 @@ They have the same names as the fields in the zone form, so you can match them:
 | `sensor.<zone>_shortest_pulse` | Shortest pulse in minutes. |
 | `sensor.<zone>_pre_heat_time` | Pre-heat time in minutes. |
 | `sensor.<zone>_hysteresis` | Hysteresis in °C. Unavailable in Advanced mode. |
-| `sensor.<zone>_minimum_on_time` | Minimum on time in minutes. Unavailable in Advanced mode. |
-| `sensor.<zone>_minimum_off_time` | Minimum off time in minutes. Unavailable in Advanced mode. |
+| `sensor.<zone>_shortest_time_on` | Shortest time on in minutes. Unavailable in Advanced mode. |
+| `sensor.<zone>_shortest_time_off` | Shortest time off in minutes. Unavailable in Advanced mode. |
 
 The entity IDs above are the English ones. Yours can differ, for example if Home
-Assistant runs in another language or you renamed something. All of them are on the
-zone's device page.
+Assistant runs in another language or you renamed something. Zones that existed before
+2026.12.3 keep the IDs they already had, `sensor.<zone>_minimum_on_time` and
+`sensor.<zone>_minimum_off_time`, but show the new names. All of them are on the zone's
+device page.
 
 Reasons for the problem sensor:
 
@@ -608,7 +692,7 @@ The integration raises these in **Settings > System > Repairs**:
   season, watch-only, vacation and its return date all survive a restart.
 - **The learned share is kept.** The Advanced controller's patience part, which holds the
   steady share a room needs, is kept per zone. It is dropped if it is older than 6 hours.
-- **The minimum on and off timers are not kept.** After a restart or reload a Simple zone
+- **The shortest time on/off timers are not kept.** After a restart or reload a Simple zone
   may switch once without waiting for them.
 - **Start-up waits.** Control starts only after Home Assistant has finished starting, and
   zones start 20 seconds apart, so 12 zones take about 4 minutes to all be running. A
@@ -635,6 +719,30 @@ The integration raises these in **Settings > System > Repairs**:
   disabled.
 - In watch-only mode nothing is closed and the pump is not touched, because the
   integration was not switching them.
+
+## Upgrading from 2026.12.2
+
+Nothing is converted and there is nothing you must do. What changes:
+
+- **After updating, refresh the browser** (Cmd/Ctrl+Shift+R), or in the Companion app
+  reset the frontend cache (Settings → Companion app → Debugging), if new fields show raw
+  names such as `shortest_on_off` instead of a label.
+- **Adding and editing a zone takes three screens:** the room, then Simple or Advanced
+  settings, then the schedule. See [Adding zones](#adding-zones). The defaults table in
+  the form is gone, because every field now shows the real value.
+- **Simple hysteresis now defaults to 0.5 °C** for every heating type (it was 0.3 °C for
+  floor heating and electric heating). Rooms with a value already set keep it. Rooms that
+  followed the heating type's default now use 0.5 °C.
+- **Minimum on time and minimum off time are now one field, "Shortest time on/off".** If
+  you had set them to different values, the Simple screen shows the longer of the two, and
+  saving the screen sets both to it. Until you save, the zone keeps both values.
+- **The sensors are renamed** "Shortest time on" and "Shortest time off". Their entity IDs
+  stay `sensor.<zone>_minimum_on_time` and `sensor.<zone>_minimum_off_time`, so
+  automations and dashboards keep working. Zones you add from now on get
+  `sensor.<zone>_shortest_time_on` and `sensor.<zone>_shortest_time_off`.
+- Going back to 2026.12.2 needs no backup restore, because the stored settings are the
+  same. Floor and electric rooms that follow the default hysteresis then go back to
+  0.3 °C. Radiator rooms stay at 0.5 °C.
 
 ## Upgrading from 2026.12.1
 

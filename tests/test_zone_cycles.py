@@ -307,6 +307,14 @@ async def test_start_with_delay_waits(hass, freezer):
     assert relay.calls == [("open", 720)]
 
 
+async def test_orphan_hold_is_dropped_before_the_start_delay(hass, freezer):
+    zone, _, _ = await make_zone(hass, start=False)
+    zone.runtime.hold_temp = 23.0
+    zone.runtime.hold_until = dt_util.utcnow() + timedelta(hours=3)
+    await zone.async_start(delay_s=40)
+    assert zone.runtime.hold_temp is None and zone.runtime.hold_until is None
+
+
 async def test_brief_sensor_dropout_holds_the_share(hass):
     zone, relay, _ = await make_zone(hass)
     hass.states.async_set("sensor.t", "unavailable")

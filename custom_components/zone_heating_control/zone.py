@@ -144,6 +144,7 @@ class ZoneController:
 
     async def async_start(self, delay_s: int = 0) -> None:
         self._running = True
+        self._drop_orphan_hold(dt_util.utcnow())
         if delay_s > 0:
             self._unsub_start = async_call_later(
                 self._hass, delay_s, self._start_after_delay
@@ -349,7 +350,7 @@ class ZoneController:
         self._fallback = False
         self._arm_check_timer(temp, result.target, now)
         self._arm_boundary_timer(now, base)
-        self.shown_change = self._shown_change(now, base)
+        self.shown_change = self._shown_change(now, base, result.mode)
         if result.target is None:
             self.share = 0.0
             self._set_problem("sensor", None)
@@ -395,11 +396,11 @@ class ZoneController:
             self.next_change = (dt_util.as_utc(at), temperature)
 
     def _shown_change(
-        self, now: datetime, base: dict[str, Any]
+        self, now: datetime, base: dict[str, Any], mode: Mode
     ) -> tuple[datetime, float] | None:
         if base.get("vacation_on"):
             back = base.get("vacation_return")
-            if back is None or back <= now:
+            if mode in (Mode.OFF, Mode.FROST) or back is None or back <= now:
                 return None
             return back, self._scheduled_at(back)
         if self.runtime.hold_until is not None:

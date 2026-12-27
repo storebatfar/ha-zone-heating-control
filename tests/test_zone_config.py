@@ -19,6 +19,7 @@ from custom_components.zone_heating_control.const import (
     MODE_ADVANCED,
     MODE_DEFAULT,
     MODE_SIMPLE,
+    PRESETS,
 )
 from custom_components.zone_heating_control.control import Gains
 from custom_components.zone_heating_control.zone_config import ZoneConfig
@@ -109,13 +110,24 @@ def test_zone_mode_overrides_default():
 
 def test_simple_defaults_come_from_preset():
     cfg = ZoneConfig.from_subentry("z1", BASE)
-    assert (cfg.hysteresis, cfg.min_on_s, cfg.min_off_s) == (0.3, 300, 300)
+    assert (cfg.hysteresis, cfg.min_on_s, cfg.min_off_s) == (0.5, 300, 300)
     radiator = {**BASE, CONF_HEATING_TYPE: "radiator"}
     cfg = ZoneConfig.from_subentry("z1", radiator)
     assert (cfg.hysteresis, cfg.min_on_s, cfg.min_off_s) == (0.5, 180, 180)
     blank = {**radiator, CONF_HYSTERESIS: None, CONF_MIN_ON: None, CONF_MIN_OFF: None}
     cfg = ZoneConfig.from_subentry("z1", blank)
     assert (cfg.hysteresis, cfg.min_on_s, cfg.min_off_s) == (0.5, 180, 180)
+
+
+def test_blank_hysteresis_is_half_a_degree_for_every_type():
+    for heating_type in PRESETS:
+        data = {**BASE, CONF_HEATING_TYPE: heating_type, CONF_HYSTERESIS: None}
+        assert ZoneConfig.from_subentry("z1", data).hysteresis == 0.5, heating_type
+
+
+def test_stored_hysteresis_is_kept():
+    data = {**BASE, CONF_HYSTERESIS: 0.3}
+    assert ZoneConfig.from_subentry("z1", data).hysteresis == 0.3
 
 
 def test_simple_values_override_the_preset():

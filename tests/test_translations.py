@@ -6,6 +6,8 @@ import json
 import re
 from pathlib import Path
 
+import pytest
+
 PACKAGE = Path(__file__).parent.parent / "custom_components" / "zone_heating_control"
 PLACEHOLDER = re.compile(r"\{(\w+)\}")
 
@@ -53,22 +55,33 @@ def test_danish_entity_names():
 
 def test_diagnostic_sensor_names_match_the_zone_form_labels():
     pairs = {
-        "cycle_length": "cycle_minutes",
-        "min_pulse": "min_pulse_minutes",
-        "preheat_lead": "preheat_minutes",
-        "hysteresis": "hysteresis",
-        "min_on_time": "min_on_minutes",
-        "min_off_time": "min_off_minutes",
+        "advanced": {
+            "cycle_length": ("cycle_minutes",),
+            "min_pulse": ("min_pulse_minutes",),
+            "preheat_lead": ("preheat_minutes",),
+        },
+        "simple": {
+            "hysteresis": ("hysteresis",),
+            "preheat_lead": ("fine_tuning", "preheat_minutes"),
+        },
     }
     for path in (PACKAGE / "strings.json", PACKAGE / "translations" / "da.json"):
         texts = _load(path)
         sensors = texts["entity"]["sensor"]
         steps = texts["config_subentries"]["zone"]["step"]
-        for step in ("user", "reconfigure"):
-            labels = steps[step]["sections"]["advanced"]["data"]
-            for sensor, field in pairs.items():
-                label = labels[field].split(" (")[0]
-                assert sensors[sensor]["name"] == label, (path.name, sensor)
+        for step, fields in pairs.items():
+            for sensor, where in fields.items():
+                labels = steps[step]
+                if len(where) == 2:
+                    labels = labels["sections"][where[0]]
+                label = labels["data"][where[-1]].split(" (")[0]
+                assert sensors[sensor]["name"] == label, (path.name, step, sensor)
+        tuning = steps["simple"]["sections"]["fine_tuning"]["data"]
+        stem, off_word = tuning["shortest_on_off"].split(" (")[0].split("/")
+        on_name = stem
+        off_name = f"{stem.rsplit(' ', 1)[0]} {off_word}"
+        assert sensors["min_on_time"]["name"] == on_name, path.name
+        assert sensors["min_off_time"]["name"] == off_name, path.name
 
 
 def test_active_interval_hold_state_is_a_plain_word():
@@ -139,4 +152,22 @@ def test_translation_files_only_use_keys_hassfest_allows():
         for key, exception in texts.get("exceptions", {}).items():
             assert set(exception) == {"message"}, (path.name, key)
         for key, issue in texts["issues"].items():
-            assert set(issue) <= {"title", "description", "fix_flow"}, (path.name, key)
+            _check_issue(issue, f"{path.name}:issues.{key}")
+
+
+def _check_issue(issue: dict, where: str) -> None:
+    assert set(issue) <= {"title", "description", "fix_flow"}, where
+    assert "title" in issue, where
+    assert not ("description" in issue and "fix_flow" in issue), where
+
+
+def test_issue_guard_rejects_what_hassfest_rejects():
+    _check_issue({"title": "t", "description": "d"}, "plain")
+    _check_issue({"title": "t", "fix_flow": {}}, "fixable")
+    for bad in (
+        {"description": "d"},
+        {"title": "t", "description": "d", "fix_flow": {}},
+        {"title": "t", "extra": "x"},
+    ):
+        with pytest.raises(AssertionError):
+            _check_issue(bad, "bad")

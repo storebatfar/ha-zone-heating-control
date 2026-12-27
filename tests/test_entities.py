@@ -5,6 +5,7 @@ from __future__ import annotations
 from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
 
+import pytest
 from homeassistant.const import EntityCategory
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
@@ -287,8 +288,8 @@ async def test_diagnostic_sensors_use_stored_values_over_presets(
     assert hass.states.get("sensor.stue_shortest_pulse").state == "2.0"
     assert hass.states.get("sensor.stue_pre_heat_time").state == "45.0"
     assert hass.states.get("sensor.stue_hysteresis").state == "0.4"
-    assert hass.states.get("sensor.stue_minimum_on_time").state == "6.0"
-    assert hass.states.get("sensor.stue_minimum_off_time").state == "7.0"
+    assert hass.states.get("sensor.stue_shortest_time_on").state == "6.0"
+    assert hass.states.get("sensor.stue_shortest_time_off").state == "7.0"
 
 
 async def test_simple_only_diagnostics_unavailable_in_advanced(
@@ -300,8 +301,8 @@ async def test_simple_only_diagnostics_unavailable_in_advanced(
     entities = er.async_get(hass)
     for entity_id in (
         "sensor.stue_hysteresis",
-        "sensor.stue_minimum_on_time",
-        "sensor.stue_minimum_off_time",
+        "sensor.stue_shortest_time_on",
+        "sensor.stue_shortest_time_off",
     ):
         assert hass.states.get(entity_id).state == "unavailable", entity_id
         entry = entities.async_get(entity_id)
@@ -319,8 +320,8 @@ async def test_simple_diagnostics_show_preset_values(hass, make_system, freezer)
     hysteresis = hass.states.get("sensor.stue_hysteresis")
     assert hysteresis.state == "0.5"
     assert hysteresis.attributes["unit_of_measurement"] == "°C"
-    assert hass.states.get("sensor.stue_minimum_on_time").state == "3.0"
-    assert hass.states.get("sensor.stue_minimum_off_time").state == "3.0"
+    assert hass.states.get("sensor.stue_shortest_time_on").state == "3.0"
+    assert hass.states.get("sensor.stue_shortest_time_off").state == "3.0"
 
 
 async def test_active_interval_and_next_change_sensors(hass, make_system, freezer):
@@ -561,3 +562,45 @@ async def test_next_change_during_vacation_is_the_return(hass, make_system, free
         2027, 1, 9, 17, 0, tzinfo=CPH
     )
     assert change.attributes["temperature"] == 22.0
+
+
+@pytest.mark.parametrize("switch_off", ["switch.gulvvarme_heating_season", None])
+async def test_next_change_hides_the_vacation_return_while_heating_is_off(
+    hass, make_system, freezer, switch_off
+):
+    await setup_scheduled(
+        make_system,
+        hass,
+        freezer,
+        datetime(2027, 1, 4, 10, 0, tzinfo=CPH),
+        intervals=EVENINGS,
+    )
+    await hass.services.async_call(
+        "datetime",
+        "set_value",
+        {
+            "entity_id": "datetime.gulvvarme_vacation_ends",
+            "datetime": datetime(2027, 1, 9, 17, 0, tzinfo=CPH),
+        },
+        blocking=True,
+    )
+    await hass.services.async_call(
+        "switch", "turn_on", {"entity_id": "switch.gulvvarme_vacation"}, blocking=True
+    )
+    assert hass.states.get("sensor.stue_next_change").state != "unknown"
+
+    if switch_off:
+        await hass.services.async_call(
+            "switch", "turn_off", {"entity_id": switch_off}, blocking=True
+        )
+    else:
+        await hass.services.async_call(
+            "climate",
+            "set_hvac_mode",
+            {"entity_id": "climate.stue", "hvac_mode": "off"},
+            blocking=True,
+        )
+    assert hass.states.get("climate.stue").attributes["mode"] == "off"
+    change = hass.states.get("sensor.stue_next_change")
+    assert change.state == "unknown"
+    assert change.attributes["temperature"] is None

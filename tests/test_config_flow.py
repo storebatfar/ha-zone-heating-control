@@ -42,7 +42,6 @@ from custom_components.zone_heating_control.const import (
     CONF_SYSTEM_HEATING_TYPE,
     CONF_USE_WATCHDOG,
     DOMAIN,
-    PRESETS,
 )
 from custom_components.zone_heating_control.system import SystemSettings
 from custom_components.zone_heating_control.zone_config import ZoneConfig
@@ -69,18 +68,27 @@ ALL_DAYS = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"]
 
 
 def zone_input(**overrides: Any) -> dict[str, Any]:
-    advanced = overrides.pop("advanced", {})
     return {
         "name": "Stue",
         "heating_type": "floor_concrete",
         "control_mode": "default",
         "sensors": ["sensor.stue"],
         "relays": ["switch.r1"],
+        **overrides,
+    }
+
+
+def simple_input(fine_tuning: dict | None = None, **overrides: Any) -> dict[str, Any]:
+    return {
         "min_temp": 5,
         "max_temp": 30,
         **overrides,
-        "advanced": advanced,
+        "fine_tuning": fine_tuning or {},
     }
+
+
+def advanced_input(expert: dict | None = None, **overrides: Any) -> dict[str, Any]:
+    return {"min_temp": 5, "max_temp": 30, **overrides, "expert": expert or {}}
 
 
 def interval(**overrides: Any) -> dict[str, Any]:
@@ -109,8 +117,26 @@ async def submit_zone(hass, flow_id, **overrides):
     )
 
 
-async def submit_zone_and_schedule(hass, flow_id, schedule=None, **overrides):
+async def submit_settings(hass, flow_id, step_id, settings=None):
+    if settings is None:
+        settings = simple_input() if step_id == "simple" else advanced_input()
+    return await hass.config_entries.subentries.async_configure(flow_id, settings)
+
+
+async def submit_zone_and_settings(hass, flow_id, settings=None, **overrides):
     result = await submit_zone(hass, flow_id, **overrides)
+    if result["type"] is not FlowResultType.FORM or result["step_id"] not in (
+        "simple",
+        "advanced",
+    ):
+        return result
+    return await submit_settings(hass, flow_id, result["step_id"], settings)
+
+
+async def submit_zone_and_schedule(
+    hass, flow_id, schedule=None, settings=None, **overrides
+):
+    result = await submit_zone_and_settings(hass, flow_id, settings, **overrides)
     if result["type"] is not FlowResultType.FORM or result["step_id"] != "schedule":
         return result
     return await hass.config_entries.subentries.async_configure(flow_id, schedule or {})
@@ -436,8 +462,9 @@ async def test_options_flow_electric_with_a_water_zone_asks_for_valves_and_pump(
     assert entry.options[CONF_PUMP] == "switch.pump"
 
 
-async def test_water_zone_under_electric_system_stores_a_valve_type(hass):
-    entry = make_entry(hass, [], system_heating_type="electric", actuator_type=None)
+async def test_water_zone_under_electric_system_gets_the_stored_valve_type(hass):
+    entry = make_entry(hass, [], system_heating_type="electric")
+    stored = dict(entry.data)
     with patch(
         "custom_components.zone_heating_control.async_setup_entry", return_value=True
     ):
@@ -446,6 +473,7 @@ async def test_water_zone_under_electric_system_stores_a_valve_type(hass):
             hass, result["flow_id"], heating_type="radiator"
         )
     assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert dict(entry.data) == stored
     assert entry.data[CONF_ACTUATOR] == "nc"
     assert SystemSettings.from_entry(entry).actuator == "nc"
 
@@ -509,43 +537,25 @@ async def test_zone_heating_type_defaults_to_the_system_type(hass):
     assert defaults(result["data_schema"])[CONF_HEATING_TYPE] == "floor_concrete"
 
 
-def _expected_table_rows(language: str) -> list[str]:
-    texts = _strings(language)
-    names = texts["selector"]["heating_type"]["options"]
-    separator = "," if language == "da" else "."
-
-    def number(value: float, unit: str = "") -> str:
-        text = f"{value:g}".replace(".", separator)
-        return f"{text} {unit}" if unit else text
-
-    return [
-        "| "
-        + " | ".join(
-            (
-                names[key],
-                number(preset.cycle_min, "min"),
-                number(preset.min_pulse_min, "min"),
-                number(preset.preheat_min, "min"),
-                number(preset.kp),
-                number(preset.ki),
-                number(preset.hysteresis, "°C"),
-            )
-        )
-        + " |"
-        for key, preset in PRESETS.items()
-    ]
+def _room_text(language: str, step: str) -> str:
+    return _strings(language)["config_subentries"]["zone"]["step"][step]["description"]
 
 
-def test_zone_form_descriptions_hold_the_defaults_table():
+def test_room_step_explains_the_modes_without_a_defaults_table():
     for language in ("en", "da"):
-        steps = _strings(language)["config_subentries"]["zone"]["step"]
         for step in ("user", "reconfigure"):
-            lines = steps[step]["description"].splitlines()
-            table = [line for line in lines if line.startswith("|")]
-            assert table[1].startswith("|---"), (language, step)
-            assert table[2:] == _expected_table_rows(language), (language, step)
-            simple_only = "Simple mode only" if language == "en" else "kun Simpel"
-            assert simple_only in table[0], (language, step)
+            text = _room_text(language, step)
+            assert "|" not in text, (language, step)
+            assert ("Simple" if language == "en" else "Simpel") in text
+            assert ("Advanced" if language == "en" else "Avanceret") in text
+
+
+def test_hysteresis_example_uses_the_simple_default():
+    for language, below in (("en", "20.5 °C"), ("da", "20,5 °C")):
+        step = _strings(language)["config_subentries"]["zone"]["step"]["simple"]
+        text = step["data_description"][CONF_HYSTERESIS]
+        assert below in text, language
+        assert "0.3" not in text and "0,3" not in text, language
 
 
 async def test_zone_form_needs_no_placeholders(hass):
@@ -554,10 +564,109 @@ async def test_zone_form_needs_no_placeholders(hass):
     assert not result.get("description_placeholders")
 
 
-async def test_zone_flow_two_steps_with_schedule(hass):
+async def test_add_room_simple_shows_three_fields_and_fine_tuning(hass):
     entry = make_entry(hass, [])
     result = await start_zone_flow(hass, entry)
+    assert _field_names(result["data_schema"]) == {
+        "name",
+        CONF_SENSORS,
+        CONF_RELAYS,
+        CONF_HEATING_TYPE,
+        CONF_CONTROL_MODE,
+    }
     result = await submit_zone(hass, result["flow_id"], control_mode="simple")
+    assert result["step_id"] == "simple"
+    assert _field_names(result["data_schema"]) == {
+        CONF_MIN_TEMP,
+        CONF_MAX_TEMP,
+        CONF_HYSTERESIS,
+        "fine_tuning",
+    }
+    assert _field_names(section_schema(result, "fine_tuning")) == {
+        CONF_PREHEAT,
+        "shortest_on_off",
+    }
+    assert _section_options(result, "fine_tuning") == {"collapsed": True}
+    hysteresis = _field(result["data_schema"], CONF_HYSTERESIS).config
+    assert (hysteresis["min"], hysteresis["max"], hysteresis["step"]) == (0.1, 3, 0.1)
+    assert hysteresis["unit_of_measurement"] == "°C"
+
+
+async def test_add_room_advanced_shows_pwm_fields_and_expert(hass):
+    entry = make_entry(hass, [])
+    result = await start_zone_flow(hass, entry)
+    result = await submit_zone(hass, result["flow_id"], control_mode="advanced")
+    assert result["step_id"] == "advanced"
+    assert _field_names(result["data_schema"]) == {
+        CONF_MIN_TEMP,
+        CONF_MAX_TEMP,
+        CONF_CYCLE,
+        CONF_MIN_PULSE,
+        CONF_PREHEAT,
+        "expert",
+    }
+    assert _field_names(section_schema(result, "expert")) == {CONF_KP, CONF_KI}
+    assert _section_options(result, "expert") == {"collapsed": True}
+
+
+async def test_default_mode_follows_system_simple(hass):
+    cases = (
+        ("data_simple", {CONF_DEFAULT_MODE: "simple"}, None, "simple"),
+        (
+            "options_win",
+            {CONF_DEFAULT_MODE: "advanced"},
+            {CONF_DEFAULT_MODE: "simple"},
+            "simple",
+        ),
+        ("unset", {}, None, "advanced"),
+    )
+    for entry_id, data, options, expected in cases:
+        entry = make_entry(hass, [], entry_id=entry_id, **data)
+        if options:
+            hass.config_entries.async_update_entry(entry, options=options)
+        result = await start_zone_flow(hass, entry)
+        result = await submit_zone(hass, result["flow_id"], control_mode="default")
+        assert result["step_id"] == expected, entry_id
+
+
+async def test_prefill_from_heating_type(hass):
+    entry = make_entry(hass, [])
+    result = await start_zone_flow(hass, entry)
+    result = await submit_zone(
+        hass, result["flow_id"], heating_type="radiator", control_mode="advanced"
+    )
+    assert suggested(result["data_schema"]) == {
+        CONF_MIN_TEMP: 5,
+        CONF_MAX_TEMP: 30,
+        CONF_CYCLE: 15,
+        CONF_MIN_PULSE: 3,
+        CONF_PREHEAT: 20,
+        "expert": None,
+    }
+    assert suggested(section_schema(result, "expert")) == {CONF_KP: 60, CONF_KI: 15}
+
+    result = await start_zone_flow(hass, entry)
+    result = await submit_zone(
+        hass, result["flow_id"], heating_type="radiator", control_mode="simple"
+    )
+    assert suggested(result["data_schema"]) == {
+        CONF_MIN_TEMP: 5,
+        CONF_MAX_TEMP: 30,
+        CONF_HYSTERESIS: 0.5,
+        "fine_tuning": None,
+    }
+    assert suggested(section_schema(result, "fine_tuning")) == {
+        CONF_PREHEAT: 20,
+        "shortest_on_off": 3,
+    }
+
+
+async def test_zone_flow_three_steps_with_schedule(hass):
+    entry = make_entry(hass, [])
+    result = await start_zone_flow(hass, entry)
+    result = await submit_zone_and_settings(
+        hass, result["flow_id"], control_mode="simple"
+    )
     assert result["type"] is FlowResultType.FORM
     assert result["step_id"] == "schedule"
     assert _field_names(result["data_schema"]) == {
@@ -606,13 +715,15 @@ async def test_zone_flow_two_steps_with_schedule(hass):
     assert config.mode == "simple"
 
 
-async def test_sections_carry_no_default_so_their_fields_prefill(hass):
+async def test_sections_have_no_default(hass):
     entry = make_entry(
         hass,
         [
             zone_data(
                 subentry_id="a",
                 cycle_minutes=25,
+                kp=33,
+                min_on_minutes=4,
                 intervals=[
                     {
                         "start": "16:00",
@@ -624,16 +735,23 @@ async def test_sections_carry_no_default_so_their_fields_prefill(hass):
             )
         ],
     )
-    result = await start_zone_flow(hass, entry, "reconfigure", "a")
-    serialized = voluptuous_serialize.convert(
-        result["data_schema"], custom_serializer=cv.custom_serializer
-    )
-    (advanced,) = [f for f in serialized if f["name"] == "advanced"]
-    assert "default" not in advanced
-    cycle = next(f for f in advanced["schema"] if f["name"] == CONF_CYCLE)
-    assert cycle["description"] == {"suggested_value": 25}
+    for mode, name, field, value in (
+        ("advanced", "expert", CONF_KP, 33),
+        ("simple", "fine_tuning", "shortest_on_off", 5),
+    ):
+        result = await start_zone_flow(hass, entry, "reconfigure", "a")
+        result = await submit_zone(hass, result["flow_id"], control_mode=mode)
+        serialized = voluptuous_serialize.convert(
+            result["data_schema"], custom_serializer=cv.custom_serializer
+        )
+        for top in serialized:
+            assert "default" not in top, top["name"]
+        (found,) = [f for f in serialized if f["name"] == name]
+        inner = next(f for f in found["schema"] if f["name"] == field)
+        assert inner["description"] == {"suggested_value": value}
+        assert "default" not in inner
 
-    result = await submit_zone(hass, result["flow_id"], advanced={CONF_CYCLE: 25})
+    result = await submit_settings(hass, result["flow_id"], "simple")
     assert result["step_id"] == "schedule"
     serialized = voluptuous_serialize.convert(
         result["data_schema"], custom_serializer=cv.custom_serializer
@@ -658,7 +776,7 @@ async def test_sections_carry_no_default_so_their_fields_prefill(hass):
 async def test_schedule_skipped_by_submit(hass):
     entry = make_entry(hass, [])
     result = await start_zone_flow(hass, entry)
-    result = await submit_zone(hass, result["flow_id"])
+    result = await submit_zone_and_settings(hass, result["flow_id"])
     assert result["step_id"] == "schedule"
     result = await hass.config_entries.subentries.async_configure(result["flow_id"], {})
     assert result["type"] is FlowResultType.CREATE_ENTRY
@@ -668,7 +786,7 @@ async def test_schedule_skipped_by_submit(hass):
 async def test_schedule_overlap_rejected_with_day(hass):
     entry = make_entry(hass, [])
     result = await start_zone_flow(hass, entry)
-    result = await submit_zone(hass, result["flow_id"])
+    result = await submit_zone_and_settings(hass, result["flow_id"])
     flow_id = result["flow_id"]
     result = await hass.config_entries.subentries.async_configure(
         flow_id,
@@ -699,7 +817,9 @@ async def test_schedule_overlap_rejected_with_day(hass):
 async def test_schedule_errors_land_on_their_interval(hass):
     entry = make_entry(hass, [])
     result = await start_zone_flow(hass, entry)
-    result = await submit_zone(hass, result["flow_id"], min_temp=10, max_temp=25)
+    result = await submit_zone_and_settings(
+        hass, result["flow_id"], advanced_input(min_temp=10, max_temp=25)
+    )
     result = await hass.config_entries.subentries.async_configure(
         result["flow_id"],
         {
@@ -726,6 +846,7 @@ async def test_relay_in_two_zones_is_rejected(hass):
     result = await start_zone_flow(hass, entry)
     result = await submit_zone(hass, result["flow_id"], name="B")
     assert result["type"] is FlowResultType.FORM
+    assert result["step_id"] == "user"
     assert result["errors"] == {CONF_RELAYS: "relay_in_use"}
     assert len(entry.subentries) == 1
 
@@ -769,7 +890,7 @@ async def test_reconfigure_keeps_own_relays(hass):
     assert result["step_id"] == "reconfigure"
     assert defaults(result["data_schema"])["relays"] == ["switch.r1", "switch.r2"]
 
-    result = await submit_zone(
+    result = await submit_zone_and_settings(
         hass,
         result["flow_id"],
         name="A2",
@@ -788,7 +909,7 @@ async def test_reconfigure_keeps_own_relays(hass):
     assert result["errors"] == {CONF_RELAYS: "relay_in_use"}
 
 
-async def test_reconfigure_prefills_effective_values(hass):
+async def test_reconfigure_prefills_values_in_use(hass):
     entry = make_entry(
         hass,
         [
@@ -796,8 +917,13 @@ async def test_reconfigure_prefills_effective_values(hass):
                 subentry_id="a",
                 heating_type="radiator",
                 control_mode="simple",
+                min_temp=10,
+                max_temp=25,
                 cycle_minutes=25,
                 kp=33,
+                hysteresis=0.8,
+                min_on_minutes=4,
+                min_off_minutes=6,
                 intervals=[
                     {
                         "start": "16:00",
@@ -816,21 +942,44 @@ async def test_reconfigure_prefills_effective_values(hass):
         ],
     )
     result = await start_zone_flow(hass, entry, "reconfigure", "a")
-    assert defaults(result["data_schema"])[CONF_CONTROL_MODE] == "simple"
-    values = suggested(section_schema(result, "advanced"))
+    found = defaults(result["data_schema"])
+    assert found[CONF_CONTROL_MODE] == "simple"
+    assert found[CONF_HEATING_TYPE] == "radiator"
+    result = await submit_zone(
+        hass, result["flow_id"], heating_type="radiator", control_mode="simple"
+    )
+    assert result["step_id"] == "simple"
+    assert suggested(result["data_schema"]) == {
+        CONF_MIN_TEMP: 10,
+        CONF_MAX_TEMP: 25,
+        CONF_HYSTERESIS: 0.8,
+        "fine_tuning": None,
+    }
+    assert suggested(section_schema(result, "fine_tuning")) == {
+        CONF_PREHEAT: 20,
+        "shortest_on_off": 6,
+    }
+
+    result = await start_zone_flow(hass, entry, "reconfigure", "a")
+    result = await submit_zone(
+        hass, result["flow_id"], heating_type="radiator", control_mode="advanced"
+    )
+    assert result["step_id"] == "advanced"
+    values = suggested(result["data_schema"])
     assert values == {
+        CONF_MIN_TEMP: 10,
+        CONF_MAX_TEMP: 25,
         CONF_CYCLE: 25,
         CONF_MIN_PULSE: 3,
         CONF_PREHEAT: 20,
-        CONF_KP: 33,
-        CONF_KI: 15.0,
-        CONF_HYSTERESIS: 0.5,
-        CONF_MIN_ON: 3,
-        CONF_MIN_OFF: 3,
+        "expert": None,
     }
+    expert = suggested(section_schema(result, "expert"))
+    assert expert == {CONF_KP: 33, CONF_KI: 15}
 
-    result = await submit_zone(
-        hass, result["flow_id"], heating_type="radiator", advanced=values
+    del values["expert"]
+    result = await submit_settings(
+        hass, result["flow_id"], "advanced", advanced_input(expert, **values)
     )
     assert result["step_id"] == "schedule"
     first = defaults(section_schema(result, "interval_1"))
@@ -858,7 +1007,8 @@ async def test_reconfigure_prefills_effective_values(hass):
         },
     )
     assert result["reason"] == "reconfigure_successful"
-    assert entry.subentries["a"].data[CONF_INTERVALS] == [
+    data = entry.subentries["a"].data
+    assert data[CONF_INTERVALS] == [
         {
             "start": "16:00",
             "end": "05:00",
@@ -866,38 +1016,143 @@ async def test_reconfigure_prefills_effective_values(hass):
             "days": [0, 1, 2, 3, 4, 5, 6],
         },
     ]
+    assert (data[CONF_MIN_TEMP], data[CONF_MAX_TEMP]) == (10, 25)
+    assert (data[CONF_CYCLE], data[CONF_KP]) == (25, 33)
+    assert (data[CONF_MIN_PULSE], data[CONF_PREHEAT], data[CONF_KI]) == (
+        None,
+        None,
+        None,
+    )
+
+
+async def test_shortest_on_off_writes_both_keys(hass):
+    entry = make_entry(hass, [])
+    result = await start_zone_flow(hass, entry)
+    result = await submit_zone_and_schedule(
+        hass,
+        result["flow_id"],
+        settings=simple_input({CONF_PREHEAT: 90, "shortest_on_off": 7}, hysteresis=0.4),
+        control_mode="simple",
+    )
+    data = result["data"]
+    assert (data[CONF_MIN_ON], data[CONF_MIN_OFF]) == (7, 7)
+    assert (data[CONF_HYSTERESIS], data[CONF_PREHEAT]) == (0.4, 90)
+    assert "shortest_on_off" not in data
+    assert "fine_tuning" not in data
+
+
+async def test_shortest_on_off_at_preset_stored_blank(hass):
+    entry = make_entry(
+        hass,
+        [
+            zone_data(
+                subentry_id="a",
+                control_mode="simple",
+                min_on_minutes=4,
+                min_off_minutes=6,
+                hysteresis=0.8,
+            )
+        ],
+    )
+    result = await start_zone_flow(hass, entry, "reconfigure", "a")
+    result = await submit_zone(hass, result["flow_id"], control_mode="simple")
+    assert suggested(section_schema(result, "fine_tuning"))["shortest_on_off"] == 6
+    result = await submit_settings(
+        hass,
+        result["flow_id"],
+        "simple",
+        simple_input({CONF_PREHEAT: 150, "shortest_on_off": 5}, hysteresis=0.5),
+    )
+    await hass.config_entries.subentries.async_configure(result["flow_id"], {})
+    data = entry.subentries["a"].data
+    for key in (CONF_MIN_ON, CONF_MIN_OFF, CONF_HYSTERESIS, CONF_PREHEAT):
+        assert data[key] is None, key
+
+
+async def test_mode_switch_keeps_other_mode_values(hass):
+    entry = make_entry(
+        hass,
+        [
+            zone_data(
+                subentry_id="a",
+                control_mode="simple",
+                hysteresis=0.8,
+                min_on_minutes=4,
+                min_off_minutes=6,
+                cycle_minutes=25,
+                kp=33,
+            )
+        ],
+    )
+    result = await start_zone_flow(hass, entry, "reconfigure", "a")
+    result = await submit_zone_and_schedule(
+        hass,
+        result["flow_id"],
+        settings=advanced_input({CONF_KP: 45, CONF_KI: 4}, **{CONF_CYCLE: 25}),
+        control_mode="advanced",
+    )
+    data = entry.subentries["a"].data
+    assert data[CONF_CONTROL_MODE] == "advanced"
+    assert (data[CONF_CYCLE], data[CONF_KP], data[CONF_KI]) == (25, 45, None)
+    assert (data[CONF_HYSTERESIS], data[CONF_MIN_ON], data[CONF_MIN_OFF]) == (0.8, 4, 6)
+
+    result = await start_zone_flow(hass, entry, "reconfigure", "a")
+    result = await submit_zone(hass, result["flow_id"], control_mode="simple")
+    assert result["step_id"] == "simple"
+    assert suggested(result["data_schema"]) == {
+        CONF_MIN_TEMP: 5,
+        CONF_MAX_TEMP: 30,
+        CONF_HYSTERESIS: 0.8,
+        "fine_tuning": None,
+    }
+    assert suggested(section_schema(result, "fine_tuning")) == {
+        CONF_PREHEAT: 150,
+        "shortest_on_off": 6,
+    }
+    result = await submit_settings(hass, result["flow_id"], "simple")
+    await hass.config_entries.subentries.async_configure(result["flow_id"], {})
+    data = entry.subentries["a"].data
+    assert data[CONF_CONTROL_MODE] == "simple"
+    assert (data[CONF_CYCLE], data[CONF_KP]) == (25, 45)
+    assert (data[CONF_HYSTERESIS], data[CONF_MIN_ON], data[CONF_MIN_OFF]) == (
+        None,
+        None,
+        None,
+    )
 
 
 async def test_value_equal_to_preset_stored_blank(hass):
     entry = make_entry(hass, [zone_data(subentry_id="a", cycle_minutes=25)])
     result = await start_zone_flow(hass, entry, "reconfigure", "a")
-    values = suggested(section_schema(result, "advanced"))
-    assert values[CONF_CYCLE] == 25
-    assert values[CONF_MIN_PULSE] == 5
-
-    result = await submit_zone(
+    result = await submit_zone(hass, result["flow_id"], control_mode="advanced")
+    values = suggested(result["data_schema"])
+    assert (values[CONF_CYCLE], values[CONF_MIN_PULSE]) == (25, 5)
+    result = await submit_settings(
         hass,
         result["flow_id"],
-        advanced={**values, CONF_CYCLE: 30, CONF_KP: 45},
+        "advanced",
+        advanced_input(
+            {CONF_KP: 45, CONF_KI: 4},
+            **{CONF_CYCLE: 30, CONF_MIN_PULSE: 5, CONF_PREHEAT: 150},
+        ),
     )
     await hass.config_entries.subentries.async_configure(result["flow_id"], {})
     data = entry.subentries["a"].data
-    assert data[CONF_CYCLE] is None
     assert data[CONF_KP] == 45
-    for key in (
-        CONF_MIN_PULSE,
-        CONF_PREHEAT,
-        CONF_KI,
-        CONF_HYSTERESIS,
-        CONF_MIN_ON,
-        CONF_MIN_OFF,
-    ):
+    for key in (CONF_CYCLE, CONF_MIN_PULSE, CONF_PREHEAT, CONF_KI):
         assert data[key] is None, key
 
     result = await start_zone_flow(hass, entry, "reconfigure", "a")
-    values = suggested(section_schema(result, "advanced"))
     result = await submit_zone(
-        hass, result["flow_id"], heating_type="radiator", advanced=values
+        hass, result["flow_id"], heating_type="radiator", control_mode="advanced"
+    )
+    values = suggested(result["data_schema"])
+    assert (values[CONF_CYCLE], values[CONF_MIN_PULSE]) == (15, 3)
+    expert = suggested(section_schema(result, "expert"))
+    assert expert == {CONF_KP: 45, CONF_KI: 15}
+    del values["expert"]
+    result = await submit_settings(
+        hass, result["flow_id"], "advanced", advanced_input(expert, **values)
     )
     await hass.config_entries.subentries.async_configure(result["flow_id"], {})
     data = entry.subentries["a"].data
@@ -907,66 +1162,110 @@ async def test_value_equal_to_preset_stored_blank(hass):
     assert data[CONF_KP] == 45
 
 
-async def test_min_above_max_rejected(hass):
+async def test_min_above_max_on_field(hass):
     entry = make_entry(hass, [])
-    result = await start_zone_flow(hass, entry)
-    result = await submit_zone(hass, result["flow_id"], min_temp=25, max_temp=25)
-    assert result["errors"] == {CONF_MIN_TEMP: "min_above_max"}
-    result = await submit_zone(hass, result["flow_id"], min_temp=26, max_temp=20)
-    assert result["errors"] == {CONF_MIN_TEMP: "min_above_max"}
+    for mode, make in (("simple", simple_input), ("advanced", advanced_input)):
+        result = await start_zone_flow(hass, entry)
+        result = await submit_zone(hass, result["flow_id"], control_mode=mode)
+        result = await submit_settings(
+            hass, result["flow_id"], mode, make(min_temp=25, max_temp=25)
+        )
+        assert result["step_id"] == mode
+        assert result["errors"] == {CONF_MAX_TEMP: "min_above_max"}
+        assert suggested(result["data_schema"])[CONF_MIN_TEMP] == 25
+        result = await submit_settings(
+            hass, result["flow_id"], mode, make(min_temp=26, max_temp=20)
+        )
+        assert result["errors"] == {CONF_MAX_TEMP: "min_above_max"}
+        result = await submit_settings(
+            hass, result["flow_id"], mode, make(min_temp=10, max_temp=20)
+        )
+        assert result["step_id"] == "schedule"
 
 
-async def test_pulse_too_long_rejected(hass):
+async def test_pulse_too_long_on_field(hass):
     entry = make_entry(hass, [])
     result = await start_zone_flow(hass, entry)
-    result = await submit_zone(
-        hass, result["flow_id"], advanced={CONF_CYCLE: 10, CONF_MIN_PULSE: 5}
+    result = await submit_zone(hass, result["flow_id"], control_mode="advanced")
+    result = await submit_settings(
+        hass,
+        result["flow_id"],
+        "advanced",
+        advanced_input(**{CONF_CYCLE: 10, CONF_MIN_PULSE: 5}),
     )
-    assert result["errors"] == {"advanced": "pulse_too_long"}
+    assert result["errors"] == {CONF_MIN_PULSE: "pulse_too_long"}
+    assert _section_options(result, "expert") == {"collapsed": True}
+    result = await submit_settings(
+        hass,
+        result["flow_id"],
+        "advanced",
+        advanced_input(**{CONF_CYCLE: 10, CONF_MIN_PULSE: 4}),
+    )
+    assert result["step_id"] == "schedule"
 
+    result = await start_zone_flow(hass, entry)
     result = await submit_zone(
-        hass, result["flow_id"], advanced={CONF_CYCLE: 10, CONF_MIN_PULSE: 4}
+        hass, result["flow_id"], heating_type="radiator", control_mode="advanced"
+    )
+    result = await submit_settings(
+        hass, result["flow_id"], "advanced", advanced_input(**{CONF_MIN_PULSE: 8})
+    )
+    assert result["errors"] == {CONF_MIN_PULSE: "pulse_too_long"}
+    result = await submit_settings(
+        hass, result["flow_id"], "advanced", advanced_input(**{CONF_CYCLE: 20})
     )
     assert result["step_id"] == "schedule"
 
 
-async def test_pulse_check_uses_preset_for_blank_fields(hass):
-    entry = make_entry(hass, [])
+async def test_min_on_too_long_on_section(hass):
+    entry = make_entry(hass, [zone_data(subentry_id="a", cycle_minutes=20)])
+    result = await start_zone_flow(hass, entry)
+    result = await submit_zone(hass, result["flow_id"], control_mode="simple")
+    result = await submit_settings(
+        hass, result["flow_id"], "simple", simple_input({"shortest_on_off": 30})
+    )
+    assert result["errors"] == {"fine_tuning": "min_on_too_long"}
+    assert result["description_placeholders"] == {"cycle": "30"}
+    assert _section_options(result, "fine_tuning") == {"collapsed": False}
+    assert suggested(section_schema(result, "fine_tuning"))["shortest_on_off"] == 30
+    result = await submit_settings(
+        hass, result["flow_id"], "simple", simple_input({"shortest_on_off": 29})
+    )
+    assert result["step_id"] == "schedule"
+
+    result = await start_zone_flow(hass, entry, "reconfigure", "a")
+    result = await submit_zone(hass, result["flow_id"], control_mode="simple")
+    result = await submit_settings(
+        hass, result["flow_id"], "simple", simple_input({"shortest_on_off": 20})
+    )
+    assert result["errors"] == {"fine_tuning": "min_on_too_long"}
+    assert result["description_placeholders"] == {"cycle": "20"}
+
     result = await start_zone_flow(hass, entry)
     result = await submit_zone(
-        hass, result["flow_id"], heating_type="radiator", advanced={CONF_MIN_PULSE: 8}
+        hass, result["flow_id"], heating_type="radiator", control_mode="simple"
     )
-    assert result["errors"] == {"advanced": "pulse_too_long"}
-    result = await submit_zone(
-        hass, result["flow_id"], heating_type="radiator", advanced={CONF_CYCLE: 20}
+    result = await submit_settings(
+        hass, result["flow_id"], "simple", simple_input({"shortest_on_off": 14})
     )
     assert result["step_id"] == "schedule"
 
 
-async def test_min_on_too_long_rejected(hass):
+async def test_blank_fields_store_none(hass):
     entry = make_entry(hass, [])
-    result = await start_zone_flow(hass, entry)
-    result = await submit_zone(hass, result["flow_id"], advanced={CONF_MIN_ON: 30})
-    assert result["errors"] == {"advanced": "min_on_too_long"}
-    result = await submit_zone(
-        hass, result["flow_id"], advanced={CONF_CYCLE: 20, CONF_MIN_OFF: 20}
-    )
-    assert result["errors"] == {"advanced": "min_on_too_long"}
-    result = await submit_zone(
-        hass, result["flow_id"], heating_type="radiator", advanced={CONF_MIN_ON: 14}
-    )
-    assert result["step_id"] == "schedule"
-
-
-async def test_blank_advanced_fields_store_none(hass):
-    entry = make_entry(hass, [])
-    result = await start_zone_flow(hass, entry)
-    result = await submit_zone_and_schedule(hass, result["flow_id"])
-    assert result["type"] is FlowResultType.CREATE_ENTRY
-    data = result["data"]
-    for key in ADVANCED:
-        assert data[key] is None
-    assert "advanced" not in data
+    for mode in ("simple", "advanced"):
+        result = await start_zone_flow(hass, entry)
+        result = await submit_zone_and_schedule(
+            hass,
+            result["flow_id"],
+            control_mode=mode,
+            relays=[f"switch.{mode}"],
+        )
+        assert result["type"] is FlowResultType.CREATE_ENTRY
+        data = result["data"]
+        for key in ADVANCED:
+            assert data[key] is None, (mode, key)
+        assert not {"advanced", "expert", "fine_tuning", "shortest_on_off"} & set(data)
 
 
 async def test_filled_advanced_fields_are_stored_flat(hass):
@@ -975,21 +1274,20 @@ async def test_filled_advanced_fields_are_stored_flat(hass):
     result = await submit_zone_and_schedule(
         hass,
         result["flow_id"],
-        advanced={
-            CONF_CYCLE: 40,
-            CONF_MIN_PULSE: 6,
-            CONF_PREHEAT: 90,
-            CONF_KP: 35,
-            CONF_KI: 3,
-            CONF_HYSTERESIS: 0.4,
-            CONF_MIN_ON: 7,
-            CONF_MIN_OFF: 8,
-        },
+        settings=advanced_input(
+            {CONF_KP: 35, CONF_KI: 3},
+            **{CONF_CYCLE: 40, CONF_MIN_PULSE: 6, CONF_PREHEAT: 90},
+        ),
+        control_mode="advanced",
     )
     data = result["data"]
     assert (data[CONF_CYCLE], data[CONF_MIN_PULSE], data[CONF_PREHEAT]) == (40, 6, 90)
     assert (data[CONF_KP], data[CONF_KI]) == (35, 3)
-    assert (data[CONF_HYSTERESIS], data[CONF_MIN_ON], data[CONF_MIN_OFF]) == (0.4, 7, 8)
+    assert (data[CONF_HYSTERESIS], data[CONF_MIN_ON], data[CONF_MIN_OFF]) == (
+        None,
+        None,
+        None,
+    )
     assert data[CONF_MAX_TEMP] == 30
 
 
@@ -1032,6 +1330,15 @@ async def test_adding_and_removing_a_zone_reloads_the_entry(hass, make_system):
 
 def _field_names(schema) -> set[str]:
     return {str(key) for key in schema.schema}
+
+
+def _field(schema, name):
+    (key,) = [k for k in schema.schema if k == name]
+    return schema.schema[key]
+
+
+def _section_options(result, name):
+    return _field(result["data_schema"], name).options
 
 
 def _strings(language: str = "en") -> dict[str, Any]:
@@ -1122,19 +1429,23 @@ async def test_every_form_field_has_a_label_and_description(hass):
 
     zone_steps = strings["config_subentries"]["zone"]["step"]
     for source in ("user", "reconfigure"):
-        entry = make_entry(hass, [zone_data(subentry_id="z")], entry_id=f"e_{source}")
-        flow = await start_zone_flow(hass, entry, source, "z")
-        checked = await walk(
-            hass.config_entries.subentries,
-            flow,
-            zone_steps,
-            {
-                source: zone_input(
-                    relays=["switch.stue" if source == "reconfigure" else "switch.r9"]
-                )
-            },
-        )
-        assert checked == [source, "schedule"]
+        for mode in ("simple", "advanced"):
+            entry = make_entry(
+                hass, [zone_data(subentry_id="z")], entry_id=f"e_{source}_{mode}"
+            )
+            flow = await start_zone_flow(hass, entry, source, "z")
+            relay = "switch.stue" if source == "reconfigure" else "switch.r9"
+            checked = await walk(
+                hass.config_entries.subentries,
+                flow,
+                zone_steps,
+                {
+                    source: zone_input(relays=[relay], control_mode=mode),
+                    "simple": simple_input(),
+                    "advanced": advanced_input(),
+                },
+            )
+            assert checked == [source, mode, "schedule"]
 
 
 async def test_options_flow_rejects_a_pump_that_is_a_zone_relay(hass):
