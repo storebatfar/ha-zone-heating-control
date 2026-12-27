@@ -51,7 +51,7 @@ def test_danish_entity_names():
     assert entity["datetime"]["vacation_return"]["name"] == "Ferie slutter"
     assert entity["sensor"]["share"]["name"] == "Andel"
     assert entity["binary_sensor"]["problem"]["name"] == "Problem"
-    assert entity["binary_sensor"]["loop_open"]["name"] == "Sløjfe åben"
+    assert entity["binary_sensor"]["loop_open"]["name"] == "Kreds åben"
 
 
 def test_loop_open_sensor_name_is_plain_english():

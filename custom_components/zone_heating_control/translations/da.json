@@ -15,7 +15,7 @@
       },
       "valves": {
         "title": "Ventilmotorer",
-        "description": "Hver sløjfe på fordelerbjælken har en lille ventilmotor, som relæet giver strøm. Fortæl hvordan dine virker, så anlægget ved, om strøm betyder åben eller lukket.",
+        "description": "Hver kreds på fordelerbjælken har en lille ventilmotor, som relæet giver strøm. Fortæl hvordan dine virker, så anlægget ved, om strøm betyder åben eller lukket.",
         "data": {
           "actuator_type": "Ventiltype"
         },
@@ -25,7 +25,7 @@
       },
       "control": {
         "title": "Standardstyring",
-        "description": "Hvordan skal zonerne bestemme, hvornår de varmer? Alle zoner bruger dette, medmindre du vælger noget andet for dem.\n\n**Simpel (tænd/sluk)** varmer, når rummet er lidt under måltemperaturen, og stopper, når den er nået.\n- Fordele: let at forstå (tænd under X, sluk ved Y) og ingen indlæringstid. God til radiatorer, elvarme, garager og rum, hvor det ikke gør noget, at temperaturen svinger en grad.\n- Ulemper: på betongulve svinger rummet, ofte 1–2 °C, fordi gulvet bliver ved med at varme, efter sløjfen er lukket.\n\n**Avanceret (PWM)** åbner sløjfen i en del af hver cyklus og justerer den del, mens den lærer rummet at kende.\n- Fordele: en mere stabil temperatur, typisk inden for få tiendedele grad, og en jævn, skånsom belastning af varmepumpen. Bedst til betongulve.\n- Ulemper: sværere at gennemskue (du ser en andel som 27 %, ikke et simpelt tænd/sluk-punkt), og den skal bruge 1–3 dage på at lære hvert rum at kende.\n\n{advice}",
+        "description": "Hvordan skal zonerne bestemme, hvornår de varmer? Alle zoner bruger dette, medmindre du vælger noget andet for dem.\n\n**Simpel (tænd/sluk)** varmer, når rummet er lidt under måltemperaturen, og stopper, når den er nået.\n- Fordele: let at forstå (tænd under X, sluk ved Y) og ingen indlæringstid. God til radiatorer, elvarme, garager og rum, hvor det ikke gør noget, at temperaturen svinger en grad.\n- Ulemper: på betongulve svinger rummet, ofte 1–2 °C, fordi gulvet bliver ved med at varme, efter kredsen er lukket.\n\n**Avanceret (PWM)** åbner kredsen i en del af hver cyklus og justerer den del, mens den lærer rummet at kende.\n- Fordele: en mere stabil temperatur, typisk inden for få tiendedele grad, og en jævn, skånsom belastning af varmepumpen. Bedst til betongulve.\n- Ulemper: sværere at gennemskue (du ser en andel som 27 %, ikke et simpelt tænd/sluk-punkt), og den skal bruge 1–3 dage på at lære hvert rum at kende.\n\n{advice}",
         "data": {
           "default_control_mode": "Standardstyring"
         },
@@ -35,17 +35,17 @@
       },
       "pump": {
         "title": "Cirkulationspumpe",
-        "description": "Nogle anlæg har en pumpe, der skal køre, når en sløjfe er åben. Hvis din kører af sig selv eller styres af varmepumpen, så lad dette være slået fra.",
+        "description": "Nogle anlæg har en pumpe, der skal køre, når en kreds er åben. Hvis din kører af sig selv eller styres af varmepumpen, så lad dette være slået fra.",
         "data": {
           "has_pump": "Jeg har en cirkulationspumpe, der skal styres"
         },
         "data_description": {
-          "has_pump": "Slå til, hvis Home Assistant skal tænde en pumpe, når en sløjfe er åben. Du vælger pumpen på næste skærm."
+          "has_pump": "Slå til, hvis Home Assistant skal tænde en pumpe, når en kreds er åben. Du vælger pumpen på næste skærm."
         }
       },
       "pump_settings": {
         "title": "Indstillinger for cirkulationspumpen",
-        "description": "Pumpen starter lidt efter, at den første sløjfe åbner, og kører lidt efter, at den sidste lukker.",
+        "description": "Pumpen starter lidt efter, at den første kreds åbner, og kører lidt efter, at den sidste lukker.",
         "data": {
           "pump_switch": "Pumpekontakt",
           "pump_start_delay": "Startforsinkelse (minutter)",
@@ -53,8 +53,8 @@
         },
         "data_description": {
           "pump_switch": "Kontakten der tænder og slukker pumpen.",
-          "pump_start_delay": "Hvor længe pumpen venter, efter en sløjfe er åbnet, så ventilen når at åbne.",
-          "pump_run_on": "Hvor længe pumpen kører videre, efter den sidste sløjfe er lukket."
+          "pump_start_delay": "Hvor længe pumpen venter, efter en kreds er åbnet, så ventilen når at åbne.",
+          "pump_run_on": "Hvor længe pumpen kører videre, efter den sidste kreds er lukket."
         }
       },
       "safety": {
@@ -89,7 +89,7 @@
       },
       "valves": {
         "title": "Ventilmotorer",
-        "description": "Hver sløjfe på fordelerbjælken har en lille ventilmotor, som relæet giver strøm. Fortæl hvordan dine virker, så anlægget ved, om strøm betyder åben eller lukket.",
+        "description": "Hver kreds på fordelerbjælken har en lille ventilmotor, som relæet giver strøm. Fortæl hvordan dine virker, så anlægget ved, om strøm betyder åben eller lukket.",
         "data": {
           "actuator_type": "Ventiltype"
         },
@@ -99,7 +99,7 @@
       },
       "control": {
         "title": "Standardstyring",
-        "description": "Hvordan skal zonerne bestemme, hvornår de varmer? Alle zoner bruger dette, medmindre du vælger noget andet for dem.\n\n**Simpel (tænd/sluk)** varmer, når rummet er lidt under måltemperaturen, og stopper, når den er nået.\n- Fordele: let at forstå (tænd under X, sluk ved Y) og ingen indlæringstid. God til radiatorer, elvarme, garager og rum, hvor det ikke gør noget, at temperaturen svinger en grad.\n- Ulemper: på betongulve svinger rummet, ofte 1–2 °C, fordi gulvet bliver ved med at varme, efter sløjfen er lukket.\n\n**Avanceret (PWM)** åbner sløjfen i en del af hver cyklus og justerer den del, mens den lærer rummet at kende.\n- Fordele: en mere stabil temperatur, typisk inden for få tiendedele grad, og en jævn, skånsom belastning af varmepumpen. Bedst til betongulve.\n- Ulemper: sværere at gennemskue (du ser en andel som 27 %, ikke et simpelt tænd/sluk-punkt), og den skal bruge 1–3 dage på at lære hvert rum at kende.\n\n{advice}",
+        "description": "Hvordan skal zonerne bestemme, hvornår de varmer? Alle zoner bruger dette, medmindre du vælger noget andet for dem.\n\n**Simpel (tænd/sluk)** varmer, når rummet er lidt under måltemperaturen, og stopper, når den er nået.\n- Fordele: let at forstå (tænd under X, sluk ved Y) og ingen indlæringstid. God til radiatorer, elvarme, garager og rum, hvor det ikke gør noget, at temperaturen svinger en grad.\n- Ulemper: på betongulve svinger rummet, ofte 1–2 °C, fordi gulvet bliver ved med at varme, efter kredsen er lukket.\n\n**Avanceret (PWM)** åbner kredsen i en del af hver cyklus og justerer den del, mens den lærer rummet at kende.\n- Fordele: en mere stabil temperatur, typisk inden for få tiendedele grad, og en jævn, skånsom belastning af varmepumpen. Bedst til betongulve.\n- Ulemper: sværere at gennemskue (du ser en andel som 27 %, ikke et simpelt tænd/sluk-punkt), og den skal bruge 1–3 dage på at lære hvert rum at kende.\n\n{advice}",
         "data": {
           "default_control_mode": "Standardstyring"
         },
@@ -109,17 +109,17 @@
       },
       "pump": {
         "title": "Cirkulationspumpe",
-        "description": "Nogle anlæg har en pumpe, der skal køre, når en sløjfe er åben. Hvis din kører af sig selv eller styres af varmepumpen, så lad dette være slået fra.",
+        "description": "Nogle anlæg har en pumpe, der skal køre, når en kreds er åben. Hvis din kører af sig selv eller styres af varmepumpen, så lad dette være slået fra.",
         "data": {
           "has_pump": "Jeg har en cirkulationspumpe, der skal styres"
         },
         "data_description": {
-          "has_pump": "Slå til, hvis Home Assistant skal tænde en pumpe, når en sløjfe er åben. Du vælger pumpen på næste skærm."
+          "has_pump": "Slå til, hvis Home Assistant skal tænde en pumpe, når en kreds er åben. Du vælger pumpen på næste skærm."
         }
       },
       "pump_settings": {
         "title": "Indstillinger for cirkulationspumpen",
-        "description": "Pumpen starter lidt efter, at den første sløjfe åbner, og kører lidt efter, at den sidste lukker.",
+        "description": "Pumpen starter lidt efter, at den første kreds åbner, og kører lidt efter, at den sidste lukker.",
         "data": {
           "pump_switch": "Pumpekontakt",
           "pump_start_delay": "Startforsinkelse (minutter)",
@@ -127,8 +127,8 @@
         },
         "data_description": {
           "pump_switch": "Kontakten der tænder og slukker pumpen.",
-          "pump_start_delay": "Hvor længe pumpen venter, efter en sløjfe er åbnet, så ventilen når at åbne.",
-          "pump_run_on": "Hvor længe pumpen kører videre, efter den sidste sløjfe er lukket."
+          "pump_start_delay": "Hvor længe pumpen venter, efter en kreds er åbnet, så ventilen når at åbne.",
+          "pump_run_on": "Hvor længe pumpen kører videre, efter den sidste kreds er lukket."
         }
       },
       "safety": {
@@ -162,7 +162,7 @@
       "step": {
         "user": {
           "title": "Tilføj zone",
-          "description": "En zone er ét rum eller område med sin egen termostat, sine egne temperaturfølere og relæer.\n\n**Simpel (tænd/sluk)** varmer, når rummet er lidt under måltemperaturen, og stopper, når den er nået. Fordele: let at forstå og intet at lære. Ulemper: temperaturen svinger mere, ofte 1–2 °C på betongulve.\n\n**Avanceret (PWM)** åbner sløjfen i en del af hver cyklus og justerer den del, mens den lærer rummet at kende. Fordele: en mere stabil temperatur og en jævn, skånsom belastning af varmepumpen. Ulemper: sværere at gennemskue, og den skal bruge 1–3 dage på at lære rummet at kende.\n\n\"Brug anlæggets standard\" følger den styring, der er valgt for hele anlægget. Næste skærm viser indstillingerne for den valgte styring og derefter tidsplanen.",
+          "description": "En zone er ét rum eller område med sin egen termostat, sine egne temperaturfølere og relæer.\n\n**Simpel (tænd/sluk)** varmer, når rummet er lidt under måltemperaturen, og stopper, når den er nået. Fordele: let at forstå og intet at lære. Ulemper: temperaturen svinger mere, ofte 1–2 °C på betongulve.\n\n**Avanceret (PWM)** åbner kredsen i en del af hver cyklus og justerer den del, mens den lærer rummet at kende. Fordele: en mere stabil temperatur og en jævn, skånsom belastning af varmepumpen. Ulemper: sværere at gennemskue, og den skal bruge 1–3 dage på at lære rummet at kende.\n\n\"Brug anlæggets standard\" følger den styring, der er valgt for hele anlægget. Næste skærm viser indstillingerne for den valgte styring og derefter tidsplanen.",
           "data": {
             "name": "Navn",
             "sensors": "Temperaturfølere",
@@ -173,14 +173,14 @@
           "data_description": {
             "name": "For eksempel Stue.",
             "sensors": "Én eller flere. Zonen følger deres gennemsnit.",
-            "relays": "Kontakterne der åbner og lukker zonens sløjfer. Et relæ kan kun høre til én zone.",
+            "relays": "Kontakterne der åbner og lukker zonens kredse. Et relæ kan kun høre til én zone.",
             "heating_type": "Giver fornuftige startværdier på næste skærm. Ved vandbåren varme indstilles ventiltypen (NC/NO) og cirkulationspumpen for hele anlægget, under Konfigurer på integrationen.",
             "control_mode": "Brug anlæggets standard, medmindre rummet har brug for noget andet, for eksempel Simpel i en garage."
           }
         },
         "reconfigure": {
           "title": "Rediger zone",
-          "description": "En zone er ét rum eller område med sin egen termostat, sine egne temperaturfølere og relæer.\n\n**Simpel (tænd/sluk)** varmer, når rummet er lidt under måltemperaturen, og stopper, når den er nået. Fordele: let at forstå og intet at lære. Ulemper: temperaturen svinger mere, ofte 1–2 °C på betongulve.\n\n**Avanceret (PWM)** åbner sløjfen i en del af hver cyklus og justerer den del, mens den lærer rummet at kende. Fordele: en mere stabil temperatur og en jævn, skånsom belastning af varmepumpen. Ulemper: sværere at gennemskue, og den skal bruge 1–3 dage på at lære rummet at kende.\n\n\"Brug anlæggets standard\" følger den styring, der er valgt for hele anlægget. Næste skærm viser de indstillinger, zonen bruger nu, og derefter tidsplanen. Skifter du styring, bliver indstillingerne for den anden styring beholdt.",
+          "description": "En zone er ét rum eller område med sin egen termostat, sine egne temperaturfølere og relæer.\n\n**Simpel (tænd/sluk)** varmer, når rummet er lidt under måltemperaturen, og stopper, når den er nået. Fordele: let at forstå og intet at lære. Ulemper: temperaturen svinger mere, ofte 1–2 °C på betongulve.\n\n**Avanceret (PWM)** åbner kredsen i en del af hver cyklus og justerer den del, mens den lærer rummet at kende. Fordele: en mere stabil temperatur og en jævn, skånsom belastning af varmepumpen. Ulemper: sværere at gennemskue, og den skal bruge 1–3 dage på at lære rummet at kende.\n\n\"Brug anlæggets standard\" følger den styring, der er valgt for hele anlægget. Næste skærm viser de indstillinger, zonen bruger nu, og derefter tidsplanen. Skifter du styring, bliver indstillingerne for den anden styring beholdt.",
           "data": {
             "name": "Navn",
             "sensors": "Temperaturfølere",
@@ -191,14 +191,14 @@
           "data_description": {
             "name": "For eksempel Stue.",
             "sensors": "Én eller flere. Zonen følger deres gennemsnit.",
-            "relays": "Kontakterne der åbner og lukker zonens sløjfer. Et relæ kan kun høre til én zone.",
+            "relays": "Kontakterne der åbner og lukker zonens kredse. Et relæ kan kun høre til én zone.",
             "heating_type": "Giver fornuftige startværdier på næste skærm. Ved vandbåren varme indstilles ventiltypen (NC/NO) og cirkulationspumpen for hele anlægget, under Konfigurer på integrationen.",
             "control_mode": "Brug anlæggets standard, medmindre rummet har brug for noget andet, for eksempel Simpel i en garage."
           }
         },
         "simple": {
           "title": "Indstillinger for Simpel (tænd/sluk)",
-          "description": "Sløjfen åbner, når rummet kommer under måltemperaturen minus hysteresen, og lukker, når måltemperaturen er nået. Eksempel: med mål 21 °C og hysterese 0,5 °C tænder den ved 20,5 °C og slukker ved 21 °C.\n\nFelterne viser de værdier, zonen bruger. En værdi, der står på varmetypens standard, følger med, hvis du senere skifter varmetype.",
+          "description": "Kredsen åbner, når rummet kommer under måltemperaturen minus hysteresen, og lukker, når måltemperaturen er nået. Eksempel: med mål 21 °C og hysterese 0,5 °C tænder den ved 20,5 °C og slukker ved 21 °C.\n\nFelterne viser de værdier, zonen bruger. En værdi, der står på varmetypens standard, følger med, hvis du senere skifter varmetype.",
           "data": {
             "min_temp": "Laveste mål (°C)",
             "max_temp": "Højeste mål (°C)",
@@ -219,14 +219,14 @@
               },
               "data_description": {
                 "preheat_minutes": "Hvor tidligt rummet begynder at varme op før en planlagt stigning, så det er varmt, når stigningen skal ske. Eksempel: 22 °C fra kl. 16:00 med 150 min begynder at varme kl. 13:30. Kun ved stigninger; fald starter til tiden. Bruges også, før du kommer hjem fra ferie. Længere til langsomme betongulve, kortere til radiatorer. Er tiden for lang, bliver rummet varmt for tidligt og bruger mere energi; er den for kort, er rummet stadig koldt, når stigningen skal ske. Standarden afhænger af varmetypen.",
-                "shortest_on_off": "Den korteste tid, en sløjfe står åben eller lukket, før den må skifte igen. Det forhindrer, at ventilen skifter frem og tilbage, når temperaturen ligger lige ved grænsen. Længere giver færre skift, men større udsving; kortere følger målet tættere. Standarden afhænger af varmetypen. Værdien gemmes både som korteste tid tændt og som korteste tid slukket."
+                "shortest_on_off": "Den korteste tid, en kreds står åben eller lukket, før den må skifte igen. Det forhindrer, at ventilen skifter frem og tilbage, når temperaturen ligger lige ved grænsen. Længere giver færre skift, men større udsving; kortere følger målet tættere. Standarden afhænger af varmetypen. Værdien gemmes både som korteste tid tændt og som korteste tid slukket."
               }
             }
           }
         },
         "advanced": {
           "title": "Indstillinger for Avanceret (PWM)",
-          "description": "I hver cyklus står sløjfen åben en del af tiden og lukket resten. Andelen følger, hvor meget varme rummet skal bruge: 20 % af en cyklus på 30 min betyder åben i 6 min og lukket i 24 min. Zonen lærer den rette andel på 1–3 dage.\n\nFelterne viser de værdier, zonen bruger. En værdi, der står på varmetypens standard, følger med, hvis du senere skifter varmetype.",
+          "description": "I hver cyklus står kredsen åben en del af tiden og lukket resten. Andelen følger, hvor meget varme rummet skal bruge: 20 % af en cyklus på 30 min betyder åben i 6 min og lukket i 24 min. Zonen lærer den rette andel på 1–3 dage.\n\nFelterne viser de værdier, zonen bruger. En værdi, der står på varmetypens standard, følger med, hvis du senere skifter varmetype.",
           "data": {
             "min_temp": "Laveste mål (°C)",
             "max_temp": "Højeste mål (°C)",
@@ -238,7 +238,7 @@
             "min_temp": "Måltemperaturen kan ikke sættes lavere end dette. Standard 5 °C.",
             "max_temp": "Måltemperaturen kan ikke sættes højere end dette. Standard 30 °C.",
             "cycle_minutes": "Hvor ofte rummet tager stilling til, hvor meget varme det skal have. 30 min med en andel på 20 % betyder åben i 6 min og lukket i 24 min, hver halve time. Længere giver færre skift og mere ujævn varme; kortere giver jævnere varme, men flere skift. Ventilmotorer skal bruge 3–5 min på at åbne, så meget korte cykler spilder tid. Standarden afhænger af varmetypen.",
-            "min_pulse_minutes": "Ville sløjfen være åben kortere end dette, forbliver den lukket, og ville den være lukket kortere end dette, står den åben hele cyklussen. Det er, fordi ventilmotorer ikke kan klare meget korte åbninger. Højere skåner ventilmotorerne og undgår korte åbninger, der ikke gør nytte; lavere giver finere styring. Skal være under halvdelen af cykluslængden. Standarden afhænger af varmetypen.",
+            "min_pulse_minutes": "Ville kredsen være åben kortere end dette, forbliver den lukket, og ville den være lukket kortere end dette, står den åben hele cyklussen. Det er, fordi ventilmotorer ikke kan klare meget korte åbninger. Højere skåner ventilmotorerne og undgår korte åbninger, der ikke gør nytte; lavere giver finere styring. Skal være under halvdelen af cykluslængden. Standarden afhænger af varmetypen.",
             "preheat_minutes": "Hvor tidligt rummet begynder at varme op før en planlagt stigning, så det er varmt, når stigningen skal ske. Eksempel: 22 °C fra kl. 16:00 med 150 min begynder at varme kl. 13:30. Kun ved stigninger; fald starter til tiden. Bruges også, før du kommer hjem fra ferie. Længere til langsomme betongulve, kortere til radiatorer. Er tiden for lang, bliver rummet varmt for tidligt og bruger mere energi; er den for kort, er rummet stadig koldt, når stigningen skal ske. Standarden afhænger af varmetypen."
           },
           "sections": {
@@ -390,7 +390,7 @@
         "name": "Problem"
       },
       "loop_open": {
-        "name": "Sløjfe åben"
+        "name": "Kreds åben"
       }
     },
     "datetime": {

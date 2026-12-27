@@ -639,7 +639,7 @@ Look at these, in this order:
 2. **Share** (Andel in Danish) tells you how much of the cycle the valve is open. 27 %
    in a 30-minute cycle means open about 8 minutes. This is the number the controller has
    decided, also in test mode.
-3. **Loop open** (Sløjfe åben) tells you if the valve is open right now. It reads the
+3. **Loop open** (Kreds åben) tells you if the valve is open right now. It reads the
    relays themselves, so it is the real answer. While it is on, its attribute `open_until`
    says when the pulse ends. In Advanced mode `next_opening` says when the next cycle
    starts.
@@ -808,7 +808,7 @@ Nothing is converted and there is nothing you must do. What changes:
   which could take up to a whole cycle. See [How Advanced works](#how-advanced-works).
 - **The learned share no longer changes while a zone is off.** Before, time spent off
   could be counted into it. This is a fix, and you do not need to do anything.
-- **New sensor: Loop open** (Sløjfe åben) for every room. It is on while the relays are
+- **New sensor: Loop open** (Kreds åben) for every room. It is on while the relays are
   open. See [How to see what a room is doing](#how-to-see-what-a-room-is-doing).
 - Zone devices are now linked to the system device in the way Home Assistant 2027.8
   requires. You will not notice it, but the deprecation warning in the log is gone.
