@@ -724,7 +724,5 @@ def _schedule_schema(
             }
         )
         expanded = bool(values[INTERVAL_ENABLED]) or name in errors
-        fields[vol.Optional(name, default={})] = section(
-            inner, {"collapsed": not expanded}
-        )
+        fields[vol.Optional(name)] = section(inner, {"collapsed": not expanded})
     return vol.Schema(fields)

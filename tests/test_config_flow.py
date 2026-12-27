@@ -522,6 +522,55 @@ async def test_zone_flow_two_steps_with_schedule(hass):
     assert config.mode == "simple"
 
 
+async def test_sections_carry_no_default_so_their_fields_prefill(hass):
+    entry = make_entry(
+        hass,
+        [
+            zone_data(
+                subentry_id="a",
+                cycle_minutes=25,
+                intervals=[
+                    {
+                        "start": "16:00",
+                        "end": "05:00",
+                        "temperature": 22.0,
+                        "days": [5, 6],
+                    }
+                ],
+            )
+        ],
+    )
+    result = await start_zone_flow(hass, entry, "reconfigure", "a")
+    serialized = voluptuous_serialize.convert(
+        result["data_schema"], custom_serializer=cv.custom_serializer
+    )
+    (advanced,) = [f for f in serialized if f["name"] == "advanced"]
+    assert "default" not in advanced
+    cycle = next(f for f in advanced["schema"] if f["name"] == CONF_CYCLE)
+    assert cycle["description"] == {"suggested_value": 25}
+
+    result = await submit_zone(hass, result["flow_id"], advanced={CONF_CYCLE: 25})
+    assert result["step_id"] == "schedule"
+    serialized = voluptuous_serialize.convert(
+        result["data_schema"], custom_serializer=cv.custom_serializer
+    )
+    assert [f["name"] for f in serialized] == ["interval_1", "interval_2", "interval_3"]
+    for field in serialized:
+        assert "default" not in field, field["name"]
+    first = {f["name"]: f.get("default") for f in serialized[0]["schema"]}
+    assert first == {
+        "enabled": True,
+        "start": "16:00:00",
+        "end": "05:00:00",
+        "temperature": 22.0,
+        "days": ["sat", "sun"],
+    }
+    third = {f["name"]: f.get("default") for f in serialized[2]["schema"]}
+    assert third["enabled"] is False
+    assert third["start"] == "22:00:00"
+    assert third["days"] == ALL_DAYS
+
+
 async def test_schedule_skipped_by_submit(hass):
     entry = make_entry(hass, [])
     result = await start_zone_flow(hass, entry)
