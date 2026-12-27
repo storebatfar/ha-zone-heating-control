@@ -584,6 +584,9 @@
     "problem_actuator": {
       "message": "The valve head on {relays} draws no power even though the relay is on. Check the wiring or the valve head."
     },
+    "problem_actuator_many": {
+      "message": "The valve heads on {relays} draw no power even though the relays are on. Check the wiring or the valve heads."
+    },
     "problem_relay": {
       "message": "{relays} can't be reached in Home Assistant. Check that the device is online."
     },

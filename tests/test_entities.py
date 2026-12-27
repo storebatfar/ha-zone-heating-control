@@ -198,8 +198,8 @@ async def test_problem_sensor_lists_reasons_and_relays(hass, make_system):
 
 
 ACTUATOR_EN = (
-    "The valve head on Garage 2 and Garage 1 draws no power even though the relay "
-    "is on. Check the wiring or the valve head."
+    "The valve heads on Garage 2 and Garage 1 draw no power even though the relays "
+    "are on. Check the wiring or the valve heads."
 )
 SENSOR_EN = (
     "No temperature reading for 10 minutes. The room runs the fallback share until "
@@ -235,13 +235,13 @@ async def explain(hass, make_system, language, problems, names=None):
         (
             "da",
             (
-                "Ventilmotoren på Garage 2 og Garage 1 trækker ingen strøm, selvom "
-                "relæet er tændt. Tjek ledningerne eller ventilmotoren."
+                "Ventilmotorerne på Garage 2 og Garage 1 trækker ingen strøm, selvom "
+                "relæerne er tændt. Tjek ledningerne eller ventilmotorerne."
             ),
         ),
     ],
 )
-async def test_problem_message_names_both_actuator_relays(
+async def test_problem_message_uses_the_plural_for_several_actuator_relays(
     hass, make_system, language, expected
 ):
     names = {"switch.garage_garage_2": "Garage 2", "switch.garage_1": "Garage 1"}
@@ -253,6 +253,55 @@ async def test_problem_message_names_both_actuator_relays(
         names,
     )
     assert message == expected
+
+
+@pytest.mark.parametrize(
+    ("language", "expected"),
+    [
+        (
+            "en",
+            (
+                "The valve head on Stue relay draws no power even though the relay is "
+                "on. Check the wiring or the valve head."
+            ),
+        ),
+        (
+            "da",
+            (
+                "Ventilmotoren på Stue relay trækker ingen strøm, selvom relæet er "
+                "tændt. Tjek ledningerne eller ventilmotoren."
+            ),
+        ),
+    ],
+)
+async def test_problem_message_uses_the_singular_for_one_actuator_relay(
+    hass, make_system, language, expected
+):
+    message = await explain(hass, make_system, language, {"actuator": ["switch.stue"]})
+    assert message == expected
+
+
+async def test_problem_message_is_english_for_an_unsupported_language(
+    hass, make_system
+):
+    message = await explain(
+        hass,
+        make_system,
+        "sv",
+        {"relay": ["switch.stue"], "sensor": []},
+    )
+    assert message == (
+        "Stue relay can't be reached in Home Assistant. Check that the device is "
+        f"online. {SENSOR_EN}"
+    )
+
+
+async def test_problem_message_without_problems_is_english_for_an_unsupported_language(
+    hass, make_system
+):
+    hass.config.language = "sv"
+    await setup_stue(make_system, hass)
+    assert problem(hass).attributes["message"] == "No problems"
 
 
 @pytest.mark.parametrize(

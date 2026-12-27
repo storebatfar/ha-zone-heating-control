@@ -65,11 +65,16 @@ class ZoneProblem(ZoneEntity, BinarySensorEntity):
             return self._texts["problem_none.message"]
         minutes = int(SENSOR_LOSS_AFTER.total_seconds() // 60)
         return " ".join(
-            self._texts[f"problem_{reason}.message"].format(
+            self._texts[self._text_key(reason, problems[reason])].format(
                 relays=self._names(problems[reason]), minutes=minutes
             )
             for reason in sorted(problems)
         )
+
+    @staticmethod
+    def _text_key(reason: str, relays: list[str]) -> str:
+        many = reason == "actuator" and len(relays) > 1
+        return f"problem_{reason}{'_many' if many else ''}.message"
 
     def _names(self, entity_ids: list[str]) -> str:
         names = []

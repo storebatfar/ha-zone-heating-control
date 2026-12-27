@@ -140,15 +140,16 @@ async def test_schedule_keeps_a_half_degree(
     assert schedule(hass).state == expected
 
 
+@pytest.mark.parametrize("language", ["de", "sv"])
 async def test_schedule_falls_back_to_english_for_an_unknown_language(
-    hass, make_system, freezer
+    hass, make_system, freezer, language
 ):
     await setup(
         make_system,
         hass,
         freezer,
         datetime(2027, 1, 4, 10, 0, tzinfo=CPH),
-        "de",
+        language,
         intervals=EVENINGS,
     )
     assert schedule(hass).state == "16:00 → 22 °C"

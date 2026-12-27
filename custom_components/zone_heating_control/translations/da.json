@@ -584,6 +584,9 @@
     "problem_actuator": {
       "message": "Ventilmotoren på {relays} trækker ingen strøm, selvom relæet er tændt. Tjek ledningerne eller ventilmotoren."
     },
+    "problem_actuator_many": {
+      "message": "Ventilmotorerne på {relays} trækker ingen strøm, selvom relæerne er tændt. Tjek ledningerne eller ventilmotorerne."
+    },
     "problem_relay": {
       "message": "{relays} kan ikke nås i Home Assistant. Tjek at enheden er online."
     },
