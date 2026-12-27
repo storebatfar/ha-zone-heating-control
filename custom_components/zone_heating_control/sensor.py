@@ -229,8 +229,8 @@ class ZoneScheduleText(ZoneEntity, SensorEntity):
         self._texts: dict[str, str] = {}
 
     async def async_added_to_hass(self) -> None:
-        await super().async_added_to_hass()
         self._texts = await async_texts(self.hass, "exceptions")
+        await super().async_added_to_hass()
         self.async_on_remove(
             async_track_time_change(
                 self.hass, self._midnight, hour=0, minute=0, second=0
@@ -242,7 +242,9 @@ class ZoneScheduleText(ZoneEntity, SensorEntity):
         self.async_write_ha_state()
 
     @property
-    def native_value(self) -> str:
+    def native_value(self) -> str | None:
+        if not self._texts:
+            return None
         if self.zone.result.mode is Mode.FROST:
             return self._texts["schedule_frost.message"]
         if self.zone.change_status == "off":

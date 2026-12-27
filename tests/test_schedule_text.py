@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
 
@@ -9,6 +10,7 @@ import pytest
 from homeassistant.helpers import entity_registry as er
 from pytest_homeassistant_custom_component.common import async_fire_time_changed
 
+from custom_components.zone_heating_control import sensor as sensor_module
 from custom_components.zone_heating_control.sensor import ZoneScheduleText
 
 from .common import MAC, SYSTEM_ENTRY_ID, add_shelly_switch, set_temp, zone_data
@@ -316,3 +318,57 @@ async def test_schedule_says_frost_protection_while_it_heats(
     )
     assert schedule(hass).state == expected
     assert next_change(hass).attributes["status"] == "off"
+
+
+@pytest.mark.parametrize(
+    ("return_day", "expected"),
+    [(28, "Sun 17:00 → 21 °C"), (29, "Mar 29 17:00 → 21 °C")],
+)
+async def test_date_threshold_counts_calendar_days_across_dst(
+    hass, make_system, freezer, return_day, expected
+):
+    await setup(
+        make_system, hass, freezer, datetime(2027, 3, 22, 10, 0, tzinfo=CPH), "en"
+    )
+    await vacation_until(hass, datetime(2027, 3, return_day, 17, 0, tzinfo=CPH))
+    assert schedule(hass).state == expected
+
+
+async def test_zone_notification_while_texts_load_is_harmless(
+    hass, make_system, freezer, monkeypatch
+):
+    loading = asyncio.Event()
+    release = asyncio.Event()
+    original = sensor_module.async_texts
+
+    async def slow(hass_, category):
+        loading.set()
+        await release.wait()
+        return await original(hass_, category)
+
+    monkeypatch.setattr(sensor_module, "async_texts", slow)
+    task = hass.async_create_task(
+        setup(make_system, hass, freezer, datetime(2027, 1, 4, 10, 0, tzinfo=CPH))
+    )
+    await loading.wait()
+    zone = hass.config_entries.async_entries("zone_heating_control")[
+        0
+    ].runtime_data.zones["stue"]
+    others = []
+    zone.add_listener(lambda: others.append(1))
+    zone._notify()
+    assert others == [1]
+
+    release.set()
+    await task
+    assert schedule(hass).state == "Nothing scheduled"
+
+
+async def test_schedule_has_no_value_until_its_texts_are_loaded(
+    hass, make_system, freezer
+):
+    _, runtime = await setup(
+        make_system, hass, freezer, datetime(2027, 1, 4, 10, 0, tzinfo=CPH)
+    )
+    fresh = ZoneScheduleText(runtime, runtime.zones["stue"])
+    assert fresh.native_value is None
