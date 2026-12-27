@@ -173,13 +173,15 @@ class ZoneController:
     async def async_set_target(self, value: float) -> None:
         value = min(max(float(value), self._config.min_temp), self._config.max_temp)
         async with self._lock:
-            self._evaluate(dt_util.utcnow(), 0.0, persist=False)
+            now = dt_util.utcnow()
+            self._evaluate(now, 0.0, persist=False)
             mode = self.result.mode
             if mode is Mode.HOLD:
                 self.runtime.hold_temp = value
             elif mode is Mode.INTERVAL and self._active is not None:
                 self._set_hold(value, self._active.end)
-            elif mode is Mode.PREHEAT and self._upcoming is not None:
+            elif mode is Mode.PREHEAT and self._preheating_for_upcoming(now):
+                assert self._upcoming is not None
                 self._set_hold(value, self._upcoming.end)
             else:
                 self.runtime.target = value
@@ -190,6 +192,17 @@ class ZoneController:
         if not on:
             self.clear_hold()
         await self.async_recalculate()
+
+    def _preheating_for_upcoming(self, now: datetime) -> bool:
+        if self._upcoming is None or self.next_change is None:
+            return False
+        at, temperature = self.next_change
+        return (
+            temperature > self._current_scheduled() and at - now <= self._config.preheat
+        )
+
+    def _current_scheduled(self) -> float:
+        return self._active.temperature if self._active else self.runtime.target
 
     def clear_hold(self) -> None:
         self.runtime.hold_temp = None
@@ -382,8 +395,7 @@ class ZoneController:
         ]
         if self.next_change is not None:
             at, temperature = self.next_change
-            current = self._active.temperature if self._active else self.runtime.target
-            if temperature > current:
+            if temperature > self._current_scheduled():
                 candidates.append(at - self._config.preheat)
         if base.get("vacation_on") and base.get("vacation_return") is not None:
             candidates.append(base["vacation_return"] - self._config.preheat)

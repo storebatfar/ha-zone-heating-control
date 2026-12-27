@@ -235,9 +235,7 @@ async def test_stop_cancels_boundary_timer(hass, freezer):
     assert recalculations == []
 
 
-async def test_card_change_during_vacation_return_preheat_changes_normal(
-    hass, freezer
-):
+async def test_card_change_during_vacation_return_preheat_changes_normal(hass, freezer):
     freezer.move_to(local(2027, 1, 4, 10, 30))
     zone, _, host = await make_bedroom(
         hass, freezer, local(2027, 1, 4, 10, 30), preheat_min=120
