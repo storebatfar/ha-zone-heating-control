@@ -22,9 +22,9 @@ def base(**overrides) -> TargetInputs:
         "vacation_on": False,
         "vacation_target": 12.0,
         "vacation_return": None,
-        "schedule_on": None,
-        "schedule_next_event": None,
-        "setback_degrees": 2.0,
+        "interval_temp": None,
+        "hold_temp": None,
+        "upcoming": None,
         "preheat": timedelta(minutes=150),
     }
     values.update(overrides)
@@ -83,48 +83,70 @@ def test_active_zone_reports_latch_false():
     assert r == TargetResult(21.0, Mode.NORMAL, False)
 
 
-def test_setback_while_schedule_on():
-    r = effective_target(
-        base(schedule_on=True, schedule_next_event=NOW + timedelta(hours=6))
-    )
-    assert r == TargetResult(19.0, Mode.SETBACK, False)
+def test_hold_beats_interval():
+    r = effective_target(base(hold_temp=22.5, interval_temp=19.0))
+    assert r == TargetResult(22.5, Mode.HOLD, False)
 
 
-def test_preheat_before_schedule_ends():
+def test_interval_beats_normal():
+    r = effective_target(base(interval_temp=22.0))
+    assert r == TargetResult(22.0, Mode.INTERVAL, False)
+
+
+def test_interval_may_be_lower_than_normal():
+    r = effective_target(base(interval_temp=18.0))
+    assert r == TargetResult(18.0, Mode.INTERVAL, False)
+
+
+def test_preheat_only_for_increase():
     r = effective_target(
-        base(schedule_on=True, schedule_next_event=NOW + timedelta(minutes=149))
+        base(upcoming=(NOW + timedelta(minutes=30), 19.0)),
     )
-    assert r == TargetResult(21.0, Mode.PREHEAT, False)
+    assert r == TargetResult(21.0, Mode.NORMAL, False)
+
+
+def test_preheat_inside_window():
+    r = effective_target(base(upcoming=(NOW + timedelta(minutes=149), 22.0)))
+    assert r == TargetResult(22.0, Mode.PREHEAT, False)
 
 
 def test_preheat_boundary_is_inclusive():
-    r = effective_target(
-        base(schedule_on=True, schedule_next_event=NOW + timedelta(minutes=150))
-    )
+    r = effective_target(base(upcoming=(NOW + timedelta(minutes=150), 22.0)))
     assert r.mode is Mode.PREHEAT
 
 
-def test_schedule_on_without_next_event_is_setback():
-    assert effective_target(base(schedule_on=True)).mode is Mode.SETBACK
+def test_no_preheat_outside_window():
+    r = effective_target(base(upcoming=(NOW + timedelta(minutes=151), 22.0)))
+    assert r == TargetResult(21.0, Mode.NORMAL, False)
 
 
-def test_schedule_off_is_normal():
-    assert effective_target(base(schedule_on=False)).mode is Mode.NORMAL
+def test_preheat_equal_temperature_is_not_preheat():
+    r = effective_target(base(upcoming=(NOW + timedelta(minutes=30), 21.0)))
+    assert r.mode is Mode.NORMAL
 
 
-def test_schedule_unavailable_means_no_setback():
-    assert effective_target(base(schedule_on=None)).mode is Mode.NORMAL
+def test_preheat_compares_against_active_interval():
+    soon = NOW + timedelta(minutes=30)
+    r = effective_target(base(interval_temp=22.0, upcoming=(soon, 21.0)))
+    assert r == TargetResult(22.0, Mode.INTERVAL, False)
+    r = effective_target(base(interval_temp=19.0, upcoming=(soon, 21.0)))
+    assert r == TargetResult(21.0, Mode.PREHEAT, False)
 
 
-def test_vacation_beats_schedule():
+def test_hold_beats_preheat():
     r = effective_target(
-        base(
-            vacation_on=True,
-            vacation_target=12.0,
-            schedule_on=True,
-            schedule_next_event=NOW + timedelta(hours=6),
-        )
+        base(hold_temp=20.0, upcoming=(NOW + timedelta(minutes=30), 23.0))
     )
+    assert r == TargetResult(20.0, Mode.HOLD, False)
+
+
+def test_vacation_still_beats_hold():
+    r = effective_target(base(vacation_on=True, hold_temp=22.5, interval_temp=19.0))
+    assert r == TargetResult(12.0, Mode.VACATION, False)
+
+
+def test_vacation_beats_interval():
+    r = effective_target(base(vacation_on=True, interval_temp=22.0))
     assert r == TargetResult(12.0, Mode.VACATION, False)
 
 
@@ -147,16 +169,26 @@ def test_vacation_before_preheat_window_is_vacation():
     assert r.mode is Mode.VACATION
 
 
-def test_vacation_preheat_window_keeps_setback_from_schedule():
+def test_vacation_return_window_uses_interval():
     r = effective_target(
         base(
             vacation_on=True,
             vacation_return=NOW + timedelta(minutes=100),
-            schedule_on=True,
-            schedule_next_event=NOW + timedelta(hours=6),
+            interval_temp=19.0,
         )
     )
-    assert r == TargetResult(19.0, Mode.SETBACK, False)
+    assert r == TargetResult(19.0, Mode.INTERVAL, False)
+
+
+def test_vacation_return_window_uses_hold():
+    r = effective_target(
+        base(
+            vacation_on=True,
+            vacation_return=NOW + timedelta(minutes=100),
+            hold_temp=22.5,
+        )
+    )
+    assert r == TargetResult(22.5, Mode.HOLD, False)
 
 
 def test_vacation_target_never_below_frost():

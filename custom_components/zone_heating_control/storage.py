@@ -44,6 +44,13 @@ def _load_float(data: Mapping[str, Any], key: str, default: float) -> float:
     return float(value)
 
 
+def _load_optional_float(data: Mapping[str, Any], key: str) -> float | None:
+    value = data.get(key)
+    if isinstance(value, bool) or not isinstance(value, int | float):
+        return None
+    return float(value)
+
+
 def _load_watchdog_macs(data: Mapping[str, Any]) -> set[str]:
     value = data.get("watchdog_macs")
     if not isinstance(value, list):
@@ -68,6 +75,8 @@ class ZoneRuntime:
     hvac_on: bool = True
     integral: float = 0.0
     integral_at: datetime | None = None
+    hold_temp: float | None = None
+    hold_until: datetime | None = None
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -75,6 +84,8 @@ class ZoneRuntime:
             "hvac_on": self.hvac_on,
             "integral": self.integral,
             "integral_at": _dump_dt(self.integral_at),
+            "hold_temp": self.hold_temp,
+            "hold_until": _dump_dt(self.hold_until),
         }
 
     @classmethod
@@ -85,6 +96,8 @@ class ZoneRuntime:
             hvac_on=_load_bool(data, "hvac_on", default.hvac_on),
             integral=_load_float(data, "integral", default.integral),
             integral_at=_load_dt(data.get("integral_at")),
+            hold_temp=_load_optional_float(data, "hold_temp"),
+            hold_until=_load_dt(data.get("hold_until")),
         )
 
 

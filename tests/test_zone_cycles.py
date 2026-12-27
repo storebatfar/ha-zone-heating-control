@@ -9,6 +9,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.util import dt as dt_util
 from pytest_homeassistant_custom_component.common import async_fire_time_changed
 
+from custom_components.zone_heating_control.const import MODE_ADVANCED
 from custom_components.zone_heating_control.control import Gains
 from custom_components.zone_heating_control.relays import Relay
 from custom_components.zone_heating_control.storage import ZoneRuntime
@@ -58,7 +59,6 @@ class FakeHost:
 
 
 def make_config(
-    schedule: str | None = None,
     relays: int = 1,
     sensors: tuple[str, ...] = ("sensor.t",),
 ) -> ZoneConfig:
@@ -70,8 +70,11 @@ def make_config(
         relays=tuple(f"switch.r{i}" for i in range(relays)),
         min_temp=5.0,
         max_temp=30.0,
-        schedule=schedule,
-        setback=2.0,
+        mode=MODE_ADVANCED,
+        hysteresis=0.3,
+        min_on_s=300,
+        min_off_s=300,
+        intervals=(),
         cycle_s=1800,
         min_pulse_s=300,
         preheat=timedelta(minutes=150),
@@ -84,7 +87,6 @@ async def make_zone(
     hass: HomeAssistant,
     temp: float = 20.0,
     watch_only: bool = False,
-    schedule: str | None = None,
     target: float = 21.0,
     shelly: bool = False,
     relays: int = 1,
@@ -99,7 +101,7 @@ async def make_zone(
     zone = ZoneController(
         hass,
         host,
-        make_config(schedule, relays, sensors),
+        make_config(relays, sensors),
         runtime,
         fakes,
         power_sensors,
@@ -243,49 +245,6 @@ async def test_zone_back_on_resumes_from_frozen_integral(hass, freezer):
     assert zone.share == 42.0
 
 
-async def test_setback_schedule_lowers_target_and_recalculates_on_change(hass, freezer):
-    hass.states.async_set(
-        "schedule.night",
-        "on",
-        {"next_event": dt_util.utcnow() + timedelta(hours=10)},
-    )
-    zone, relay, _ = await make_zone(hass, schedule="schedule.night")
-    assert zone.result.mode is Mode.SETBACK
-    assert zone.result.target == 19.0
-    assert relay.calls == [("close",)]
-    hass.states.async_set(
-        "schedule.night",
-        "off",
-        {"next_event": dt_util.utcnow() + timedelta(hours=2)},
-    )
-    await hass.async_block_till_done()
-    assert zone.result.mode is Mode.NORMAL
-    assert zone.result.target == 21.0
-    assert relay.calls[-1] == ("open", 720)
-
-
-async def test_schedule_ending_within_preheat_lead_uses_full_target(hass):
-    hass.states.async_set(
-        "schedule.night",
-        "on",
-        {"next_event": dt_util.utcnow() + timedelta(hours=1)},
-    )
-    zone, _, _ = await make_zone(hass, schedule="schedule.night")
-    assert zone.result.mode is Mode.PREHEAT
-    assert zone.result.target == 21.0
-
-
-async def test_missing_schedule_entity_means_normal_target(hass):
-    zone, _, _ = await make_zone(hass, schedule="schedule.gone")
-    assert zone.result.mode is Mode.NORMAL
-
-
-async def test_unavailable_schedule_entity_means_normal_target(hass):
-    hass.states.async_set("schedule.night", "unavailable")
-    zone, _, _ = await make_zone(hass, schedule="schedule.night")
-    assert zone.result.mode is Mode.NORMAL
-
-
 async def test_integral_is_written_to_runtime_each_cycle(hass, freezer):
     zone, _, _ = await make_zone(hass)
     assert zone.runtime.integral == 0.0
@@ -394,18 +353,12 @@ async def test_recalculation_reopens_closed_relays_when_enough_time_remains(
     assert zone.is_open
 
 
-async def test_queued_schedule_and_sensor_work_is_dropped_after_stop(hass):
-    hass.states.async_set(
-        "schedule.night",
-        "on",
-        {"next_event": dt_util.utcnow() + timedelta(hours=10)},
-    )
-    zone, relay, host = await make_zone(hass, schedule="schedule.night")
+async def test_queued_sensor_work_is_dropped_after_stop(hass):
+    zone, relay, host = await make_zone(hass)
     relay.calls.clear()
     changed = host.changed
     zone._set_problem("sensor", [])
     await zone._lock.acquire()
-    zone._schedule_changed(None)
     zone._sensor_changed(None)
     await zone.async_stop()
     zone._lock.release()

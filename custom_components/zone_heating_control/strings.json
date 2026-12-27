@@ -3,20 +3,48 @@
     "step": {
       "user": {
         "title": "Heating system",
-        "description": "Give the system a name and say how your valve actuators work.",
+        "description": "First, tell us what heats your home. The answer sets sensible starting values and explanations for the rest of the setup. You can change it later.",
         "data": {
           "name": "Name",
-          "actuator_type": "Valve type",
-          "has_pump": "I have a circulation pump"
+          "system_heating_type": "What heats your home?"
         },
         "data_description": {
           "name": "For example Floor heating.",
-          "actuator_type": "Look at your actuators (the small heads on the manifold). Most are normally closed.",
-          "has_pump": "Turn this on if a pump should run whenever a loop is open."
+          "system_heating_type": "Choose \"A mix\" if the rooms differ, for example floor heating downstairs and radiators upstairs. New zones start with this type, and you can change it for each zone."
+        }
+      },
+      "valves": {
+        "title": "Valve heads",
+        "description": "Each loop on the manifold has a small valve head (actuator) that the relay powers. Tell us how yours work, so the system knows whether power means open or closed.",
+        "data": {
+          "actuator_type": "Valve type"
+        },
+        "data_description": {
+          "actuator_type": "Look at your actuators (the small heads on the manifold) or their label. Most are normally closed (NC). If you are unsure, choose normally closed."
+        }
+      },
+      "control": {
+        "title": "Default control mode",
+        "description": "How should the zones decide when to heat? Every zone uses this unless you choose something else for it.\n\n**Simple (on/off)** heats when the room is a little below the target and stops when it reaches it.\n- Pros: easy to understand (on below X, off at Y) and no learning period. Good for radiators, electric heaters, garages and rooms where a degree of swing is fine.\n- Cons: on concrete floors the room swings, often 1–2 °C, because the floor keeps heating after the loop closes.\n\n**Advanced (PWM)** opens the loop for a share of each cycle and adjusts that share as it learns the room.\n- Pros: a steadier temperature, typically within a few tenths of a degree, and steady, gentle demand on the heat pump. Best for concrete floors.\n- Cons: less transparent (you see a share like 27 %, not a simple on/off point), and it needs 1–3 days to learn each room.\n\n{advice}",
+        "data": {
+          "default_control_mode": "Default control mode"
+        },
+        "data_description": {
+          "default_control_mode": "You can still choose a different mode for each zone. If you are unsure, keep Advanced."
         }
       },
       "pump": {
         "title": "Circulation pump",
+        "description": "Some systems have a pump that should run whenever a loop is open. If yours runs by itself or is controlled by the heat pump, leave this off.",
+        "data": {
+          "has_pump": "I have a circulation pump to control"
+        },
+        "data_description": {
+          "has_pump": "Turn this on if Home Assistant should switch a pump on whenever a loop is open. You choose the pump on the next screen."
+        }
+      },
+      "pump_settings": {
+        "title": "Circulation pump settings",
         "description": "The pump starts a little after the first loop opens and keeps running a little after the last one closes.",
         "data": {
           "pump_switch": "Pump switch",
@@ -51,18 +79,46 @@
     "step": {
       "init": {
         "title": "Heating system",
-        "description": "Change how your valve actuators work, or whether a circulation pump is used.",
+        "description": "What heats your home? This sets the starting values for new zones and the advice on the next screens. Existing zones keep their own heating type.",
         "data": {
-          "actuator_type": "Valve type",
-          "has_pump": "I have a circulation pump"
+          "system_heating_type": "What heats your home?"
         },
         "data_description": {
-          "actuator_type": "Look at your actuators (the small heads on the manifold). Most are normally closed.",
-          "has_pump": "Turn this on if a pump should run whenever a loop is open."
+          "system_heating_type": "Choose \"A mix\" if the rooms differ, for example floor heating downstairs and radiators upstairs. Electric heating skips the valve and pump screens, unless a zone uses water-based heating."
+        }
+      },
+      "valves": {
+        "title": "Valve heads",
+        "description": "Each loop on the manifold has a small valve head (actuator) that the relay powers. Tell us how yours work, so the system knows whether power means open or closed.",
+        "data": {
+          "actuator_type": "Valve type"
+        },
+        "data_description": {
+          "actuator_type": "Look at your actuators (the small heads on the manifold) or their label. Most are normally closed (NC). If you are unsure, choose normally closed."
+        }
+      },
+      "control": {
+        "title": "Default control mode",
+        "description": "How should the zones decide when to heat? Every zone uses this unless you choose something else for it.\n\n**Simple (on/off)** heats when the room is a little below the target and stops when it reaches it.\n- Pros: easy to understand (on below X, off at Y) and no learning period. Good for radiators, electric heaters, garages and rooms where a degree of swing is fine.\n- Cons: on concrete floors the room swings, often 1–2 °C, because the floor keeps heating after the loop closes.\n\n**Advanced (PWM)** opens the loop for a share of each cycle and adjusts that share as it learns the room.\n- Pros: a steadier temperature, typically within a few tenths of a degree, and steady, gentle demand on the heat pump. Best for concrete floors.\n- Cons: less transparent (you see a share like 27 %, not a simple on/off point), and it needs 1–3 days to learn each room.\n\n{advice}",
+        "data": {
+          "default_control_mode": "Default control mode"
+        },
+        "data_description": {
+          "default_control_mode": "You can still choose a different mode for each zone. If you are unsure, keep Advanced."
         }
       },
       "pump": {
         "title": "Circulation pump",
+        "description": "Some systems have a pump that should run whenever a loop is open. If yours runs by itself or is controlled by the heat pump, leave this off.",
+        "data": {
+          "has_pump": "I have a circulation pump to control"
+        },
+        "data_description": {
+          "has_pump": "Turn this on if Home Assistant should switch a pump on whenever a loop is open. You choose the pump on the next screen."
+        }
+      },
+      "pump_settings": {
+        "title": "Circulation pump settings",
         "description": "The pump starts a little after the first loop opens and keeps running a little after the last one closes.",
         "data": {
           "pump_switch": "Pump switch",
@@ -106,88 +162,156 @@
       "step": {
         "user": {
           "title": "Add zone",
-          "description": "A zone is one room or area with its own thermostat, temperature sensors and relays.",
+          "description": "A zone is one room or area with its own thermostat, temperature sensors and relays.\n\n**Control mode:** \"Use the system default\" follows the mode chosen for the whole system. Simple (on/off) is easy to understand but lets the room swing more, especially on concrete floors. Advanced (PWM) holds the temperature steadier but needs 1–3 days to learn the room.\n\n**Fine-tuning** (collapsed at the bottom) is optional. Leave a field empty to use the value for the zone's heating type:\n\n| Heating type | Cycle length | Shortest pulse | Pre-heat time | Reaction (kp) | Patience (ki) | Hysteresis (Simple mode only) |\n|---|---|---|---|---|---|---|\n| Floor heating in concrete (slow) | 30 min | 5 min | 150 min | 40 | 4 | 0.3 °C |\n| Floor heating, light build-up (wood or battens) | 20 min | 4 min | 60 min | 50 | 8 | 0.3 °C |\n| Radiators | 15 min | 3 min | 20 min | 60 | 15 | 0.5 °C |\n| Electric heating | 15 min | 1 min | 60 min | 50 | 8 | 0.3 °C |\n\nThe minimum on and off time (Simple mode) follow the shortest pulse unless you change them.\n\nOn the next screen you can add times with a different temperature (optional).",
           "data": {
             "name": "Name",
-            "heating_type": "Heating type",
             "sensors": "Temperature sensors",
             "relays": "Relays",
+            "heating_type": "Heating type",
+            "control_mode": "Control mode",
             "min_temp": "Lowest target (°C)",
-            "max_temp": "Highest target (°C)",
-            "setback_schedule": "Night setback schedule",
-            "setback_degrees": "Setback (°C)"
+            "max_temp": "Highest target (°C)"
           },
           "data_description": {
             "name": "For example Living room.",
-            "heating_type": "Sets sensible starting values for how fast the zone reacts.",
             "sensors": "One or more. The zone follows their average.",
             "relays": "The switches that open and close this zone's loops. A relay can only belong to one zone.",
-            "min_temp": "The target temperature can not be set lower than this.",
-            "max_temp": "The target temperature can not be set higher than this.",
-            "setback_schedule": "Optional. While the schedule is on, the zone is held lower than its target.",
-            "setback_degrees": "How many degrees lower the zone is held while the schedule is on."
+            "heating_type": "Sets sensible starting values for how fast the zone reacts. See the table above. For water-based heating, the valve type (NC/NO) and the circulation pump are set for the whole system, under Configure on the integration.",
+            "control_mode": "Use the system default unless this room needs something else, for example Simple in a garage.",
+            "min_temp": "The target temperature cannot be set lower than this.",
+            "max_temp": "The target temperature cannot be set higher than this."
           },
           "sections": {
             "advanced": {
-              "name": "Advanced",
-              "description": "Leave these empty to use the values that fit the heating type.",
+              "name": "Fine-tuning",
+              "description": "Leave a field empty to use the value for the zone's heating type (see the table above). Each field says which control mode uses it; the others are ignored.",
               "data": {
                 "cycle_minutes": "Cycle length (minutes)",
                 "min_pulse_minutes": "Shortest pulse (minutes)",
-                "preheat_minutes": "Preheat time (minutes)",
+                "preheat_minutes": "Pre-heat time (minutes)",
                 "kp": "Reaction (kp)",
-                "ki": "Patience (ki)"
+                "ki": "Patience (ki)",
+                "hysteresis": "Hysteresis (°C)",
+                "min_on_minutes": "Minimum on time (minutes)",
+                "min_off_minutes": "Minimum off time (minutes)"
               },
               "data_description": {
-                "cycle_minutes": "One heating cycle. The relay is open for part of it and closed for the rest.",
-                "min_pulse_minutes": "Shortest time the relay is switched on or off. Must be less than half the cycle length.",
-                "preheat_minutes": "How long before the schedule ends the zone starts heating back up.",
-                "kp": "Percent of heating per degree the zone is too cold.",
-                "ki": "Percent of heating added per degree and hour while the zone stays too cold."
+                "cycle_minutes": "Advanced mode: the length of one heating period. The loop is open for part of it, for example 9 of 30 minutes, and closed for the rest. Longer means fewer valve movements, shorter reacts faster. Both modes: a Shelly closes each pulse by itself after about this time, so if Home Assistant stops, a loop can't stay open for longer.",
+                "min_pulse_minutes": "Advanced mode: the shortest time the loop is opened or closed. Valve heads need a few minutes to move, so very short openings do nothing useful. Must be less than half the cycle length. Higher protects the valves, lower allows finer control. In Simple mode it is the default for the minimum on and off time.",
+                "preheat_minutes": "Both modes: how long before a warmer period starts the zone starts heating (an interval starts, an interval ends and the normal temperature is higher, or vacation ends), so the room is warm on time. It is only used when the temperature goes up. Slow floors need more.",
+                "kp": "Advanced mode: how hard the zone reacts when it is too cold, in percent of heating per degree. Higher reacts faster but can overshoot the target; lower is calmer but slower.",
+                "ki": "Advanced mode: how quickly the zone learns how much heat the room needs, in percent of heating added per degree and hour while it stays too cold. Higher closes a lasting gap faster but can make the temperature go up and down; lower is calmer but takes longer to settle.",
+                "hysteresis": "Simple mode: how far the room may drop below the target before the heat comes on. Example: target 21 °C and 0.3 °C means the loop opens when the room drops below 20.7 °C and closes again when it reaches 21 °C. Larger means fewer starts but a bigger swing; smaller keeps the room closer to the target but starts more often.",
+                "min_on_minutes": "Simple mode: once the loop has opened, it stays open at least this long, even if the room reaches the target sooner. This stops it switching on and off every few minutes, which wears the valves and the heat pump. Longer means fewer starts but a little more overshoot. Follows the shortest pulse unless you change it. Must be shorter than the cycle length.",
+                "min_off_minutes": "Simple mode: once the loop has closed, it stays closed at least this long, even if the room cools sooner. Longer means fewer starts but the room can drop a little further. Follows the shortest pulse unless you change it. Must be shorter than the cycle length."
               }
             }
           }
         },
         "reconfigure": {
           "title": "Edit zone",
-          "description": "A zone is one room or area with its own thermostat, temperature sensors and relays.",
+          "description": "A zone is one room or area with its own thermostat, temperature sensors and relays.\n\n**Control mode:** \"Use the system default\" follows the mode chosen for the whole system. Simple (on/off) is easy to understand but lets the room swing more, especially on concrete floors. Advanced (PWM) holds the temperature steadier but needs 1–3 days to learn the room.\n\n**Fine-tuning** shows the values the zone uses now. A value you leave equal to the heating type's default (see the table) keeps following the heating type, so it changes with it if you change the type later:\n\n| Heating type | Cycle length | Shortest pulse | Pre-heat time | Reaction (kp) | Patience (ki) | Hysteresis (Simple mode only) |\n|---|---|---|---|---|---|---|\n| Floor heating in concrete (slow) | 30 min | 5 min | 150 min | 40 | 4 | 0.3 °C |\n| Floor heating, light build-up (wood or battens) | 20 min | 4 min | 60 min | 50 | 8 | 0.3 °C |\n| Radiators | 15 min | 3 min | 20 min | 60 | 15 | 0.5 °C |\n| Electric heating | 15 min | 1 min | 60 min | 50 | 8 | 0.3 °C |\n\nThe minimum on and off time (Simple mode) follow the shortest pulse unless you change them.\n\nThe next screen holds the zone's schedule.",
           "data": {
             "name": "Name",
-            "heating_type": "Heating type",
             "sensors": "Temperature sensors",
             "relays": "Relays",
+            "heating_type": "Heating type",
+            "control_mode": "Control mode",
             "min_temp": "Lowest target (°C)",
-            "max_temp": "Highest target (°C)",
-            "setback_schedule": "Night setback schedule",
-            "setback_degrees": "Setback (°C)"
+            "max_temp": "Highest target (°C)"
           },
           "data_description": {
             "name": "For example Living room.",
-            "heating_type": "Sets sensible starting values for how fast the zone reacts.",
             "sensors": "One or more. The zone follows their average.",
             "relays": "The switches that open and close this zone's loops. A relay can only belong to one zone.",
-            "min_temp": "The target temperature can not be set lower than this.",
-            "max_temp": "The target temperature can not be set higher than this.",
-            "setback_schedule": "Optional. While the schedule is on, the zone is held lower than its target.",
-            "setback_degrees": "How many degrees lower the zone is held while the schedule is on."
+            "heating_type": "Sets sensible starting values for how fast the zone reacts. See the table above. For water-based heating, the valve type (NC/NO) and the circulation pump are set for the whole system, under Configure on the integration.",
+            "control_mode": "Use the system default unless this room needs something else, for example Simple in a garage.",
+            "min_temp": "The target temperature cannot be set lower than this.",
+            "max_temp": "The target temperature cannot be set higher than this."
           },
           "sections": {
             "advanced": {
-              "name": "Advanced",
-              "description": "Leave these empty to use the values that fit the heating type.",
+              "name": "Fine-tuning",
+              "description": "The fields show the values this zone uses now. A value you leave equal to the heating type's default (see the table above) keeps following the heating type, so it changes with it if you change the type later. Each field says which control mode uses it; the others are ignored.",
               "data": {
                 "cycle_minutes": "Cycle length (minutes)",
                 "min_pulse_minutes": "Shortest pulse (minutes)",
-                "preheat_minutes": "Preheat time (minutes)",
+                "preheat_minutes": "Pre-heat time (minutes)",
                 "kp": "Reaction (kp)",
-                "ki": "Patience (ki)"
+                "ki": "Patience (ki)",
+                "hysteresis": "Hysteresis (°C)",
+                "min_on_minutes": "Minimum on time (minutes)",
+                "min_off_minutes": "Minimum off time (minutes)"
               },
               "data_description": {
-                "cycle_minutes": "One heating cycle. The relay is open for part of it and closed for the rest.",
-                "min_pulse_minutes": "Shortest time the relay is switched on or off. Must be less than half the cycle length.",
-                "preheat_minutes": "How long before the schedule ends the zone starts heating back up.",
-                "kp": "Percent of heating per degree the zone is too cold.",
-                "ki": "Percent of heating added per degree and hour while the zone stays too cold."
+                "cycle_minutes": "Advanced mode: the length of one heating period. The loop is open for part of it, for example 9 of 30 minutes, and closed for the rest. Longer means fewer valve movements, shorter reacts faster. Both modes: a Shelly closes each pulse by itself after about this time, so if Home Assistant stops, a loop can't stay open for longer.",
+                "min_pulse_minutes": "Advanced mode: the shortest time the loop is opened or closed. Valve heads need a few minutes to move, so very short openings do nothing useful. Must be less than half the cycle length. Higher protects the valves, lower allows finer control. In Simple mode it is the default for the minimum on and off time.",
+                "preheat_minutes": "Both modes: how long before a warmer period starts the zone starts heating (an interval starts, an interval ends and the normal temperature is higher, or vacation ends), so the room is warm on time. It is only used when the temperature goes up. Slow floors need more.",
+                "kp": "Advanced mode: how hard the zone reacts when it is too cold, in percent of heating per degree. Higher reacts faster but can overshoot the target; lower is calmer but slower.",
+                "ki": "Advanced mode: how quickly the zone learns how much heat the room needs, in percent of heating added per degree and hour while it stays too cold. Higher closes a lasting gap faster but can make the temperature go up and down; lower is calmer but takes longer to settle.",
+                "hysteresis": "Simple mode: how far the room may drop below the target before the heat comes on. Example: target 21 °C and 0.3 °C means the loop opens when the room drops below 20.7 °C and closes again when it reaches 21 °C. Larger means fewer starts but a bigger swing; smaller keeps the room closer to the target but starts more often.",
+                "min_on_minutes": "Simple mode: once the loop has opened, it stays open at least this long, even if the room reaches the target sooner. This stops it switching on and off every few minutes, which wears the valves and the heat pump. Longer means fewer starts but a little more overshoot. Follows the shortest pulse unless you change it. Must be shorter than the cycle length.",
+                "min_off_minutes": "Simple mode: once the loop has closed, it stays closed at least this long, even if the room cools sooner. Longer means fewer starts but the room can drop a little further. Follows the shortest pulse unless you change it. Must be shorter than the cycle length."
+              }
+            }
+          }
+        },
+        "schedule": {
+          "title": "Schedule (optional)",
+          "description": "Intervals give the zone a different temperature at set times. Example: a bedroom at 21 °C normally and 22 °C from 16:00 to 05:00 every day. Outside the intervals the zone uses its normal temperature, which you set on the thermostat card.\n\nTurn an interval on, then set its times, temperature and days. An interval may cross midnight; it belongs to the day it starts on. You can have up to 3 intervals, and they must not overlap.\n\nNo schedule needed? Just press Submit.",
+          "sections": {
+            "interval_1": {
+              "name": "Interval 1",
+              "description": "A period with its own temperature.",
+              "data": {
+                "enabled": "Use this interval",
+                "start": "Start time",
+                "end": "End time",
+                "temperature": "Temperature (°C)",
+                "days": "Days"
+              },
+              "data_description": {
+                "enabled": "Turn this on to use the interval. While it is off, the interval is ignored.",
+                "start": "When the interval begins.",
+                "end": "When the interval ends. An end time before the start time means it runs past midnight.",
+                "temperature": "The target during the interval. It must be within the zone's lowest and highest target.",
+                "days": "The days the interval starts on. All days are ticked to begin with."
+              }
+            },
+            "interval_2": {
+              "name": "Interval 2",
+              "description": "A period with its own temperature.",
+              "data": {
+                "enabled": "Use this interval",
+                "start": "Start time",
+                "end": "End time",
+                "temperature": "Temperature (°C)",
+                "days": "Days"
+              },
+              "data_description": {
+                "enabled": "Turn this on to use the interval. While it is off, the interval is ignored.",
+                "start": "When the interval begins.",
+                "end": "When the interval ends. An end time before the start time means it runs past midnight.",
+                "temperature": "The target during the interval. It must be within the zone's lowest and highest target.",
+                "days": "The days the interval starts on. All days are ticked to begin with."
+              }
+            },
+            "interval_3": {
+              "name": "Interval 3",
+              "description": "A period with its own temperature.",
+              "data": {
+                "enabled": "Use this interval",
+                "start": "Start time",
+                "end": "End time",
+                "temperature": "Temperature (°C)",
+                "days": "Days"
+              },
+              "data_description": {
+                "enabled": "Turn this on to use the interval. While it is off, the interval is ignored.",
+                "start": "When the interval begins.",
+                "end": "When the interval ends. An end time before the start time means it runs past midnight.",
+                "temperature": "The target during the interval. It must be within the zone's lowest and highest target.",
+                "days": "The days the interval starts on. All days are ticked to begin with."
               }
             }
           }
@@ -197,9 +321,14 @@
         "relay_in_use": "This relay is already used by another zone.",
         "relay_is_pump": "This relay is the circulation pump. Choose a different relay.",
         "min_above_max": "The lowest target must be below the highest target.",
-        "pulse_too_long": "The shortest pulse is too long for the cycle. It must be less than half the cycle length (see Advanced).",
+        "pulse_too_long": "The shortest pulse is too long for the cycle. It must be less than half the cycle length (see Fine-tuning).",
         "no_sensors": "Choose at least one temperature sensor.",
-        "no_relays": "Choose at least one relay."
+        "no_relays": "Choose at least one relay.",
+        "min_on_too_long": "The minimum on or off time must be shorter than the cycle length (see Fine-tuning).",
+        "overlap": "This interval overlaps another interval on {day}. Change the times or the days.",
+        "same_start_end": "The start time and end time are the same. Choose different times.",
+        "no_days": "Choose at least one day for this interval.",
+        "temp_out_of_range": "The temperature must be within the zone's lowest and highest target."
       },
       "abort": {
         "reconfigure_successful": "The zone was updated."
@@ -219,6 +348,39 @@
         "floor_light": "Floor heating, light build-up (wood or battens)",
         "radiator": "Radiators",
         "electric": "Electric heating"
+      }
+    },
+    "system_heating_type": {
+      "options": {
+        "floor_concrete": "Floor heating in concrete",
+        "floor_light": "Floor heating with a light or wooden floor",
+        "radiator": "Radiators",
+        "electric": "Electric heating (the relay switches the heater)",
+        "mix": "A mix – I'll choose per room"
+      }
+    },
+    "default_control_mode": {
+      "options": {
+        "simple": "Simple (on/off)",
+        "advanced": "Advanced (PWM)"
+      }
+    },
+    "control_mode": {
+      "options": {
+        "default": "Use the system default",
+        "simple": "Simple (on/off)",
+        "advanced": "Advanced (PWM)"
+      }
+    },
+    "weekday": {
+      "options": {
+        "mon": "Monday",
+        "tue": "Tuesday",
+        "wed": "Wednesday",
+        "thu": "Thursday",
+        "fri": "Friday",
+        "sat": "Saturday",
+        "sun": "Sunday"
       }
     }
   },
@@ -241,6 +403,57 @@
     "sensor": {
       "share": {
         "name": "Share"
+      },
+      "control_mode": {
+        "name": "Control mode",
+        "state": {
+          "simple": "Simple (on/off)",
+          "advanced": "Advanced (PWM)"
+        }
+      },
+      "heating_type": {
+        "name": "Heating type",
+        "state": {
+          "floor_concrete": "Floor heating in concrete (slow)",
+          "floor_light": "Floor heating, light build-up (wood or battens)",
+          "radiator": "Radiators",
+          "electric": "Electric heating"
+        }
+      },
+      "cycle_length": {
+        "name": "Cycle length"
+      },
+      "min_pulse": {
+        "name": "Shortest pulse"
+      },
+      "preheat_lead": {
+        "name": "Pre-heat time"
+      },
+      "hysteresis": {
+        "name": "Hysteresis"
+      },
+      "min_on_time": {
+        "name": "Minimum on time"
+      },
+      "min_off_time": {
+        "name": "Minimum off time"
+      },
+      "active_interval": {
+        "name": "Active interval",
+        "state": {
+          "normal": "Normal",
+          "interval_1": "Interval 1",
+          "interval_2": "Interval 2",
+          "interval_3": "Interval 3",
+          "hold": "Temporary",
+          "vacation": "Vacation",
+          "preheat": "Pre-heat",
+          "off": "Off",
+          "frost": "Frost protection"
+        }
+      },
+      "next_change": {
+        "name": "Next change"
       }
     },
     "switch": {
@@ -253,6 +466,23 @@
       "watch_only": {
         "name": "Watch only"
       }
+    }
+  },
+  "exceptions": {
+    "advice_floor_concrete": {
+      "message": "For floor heating in concrete, Advanced is recommended. A concrete floor stores a lot of heat, and Advanced keeps the room steady where on/off would overshoot."
+    },
+    "advice_floor_light": {
+      "message": "For floor heating with a light or wooden floor, Advanced is recommended. It keeps the room steadier, but this floor reacts faster than concrete, so Simple also works if you prefer it."
+    },
+    "advice_radiator": {
+      "message": "For radiators, Simple is a fine choice too. Radiators react quickly, so on/off stays close to the target. Advanced gives a slightly steadier temperature."
+    },
+    "advice_electric": {
+      "message": "For electric heating, Simple is a fine choice too. It works like a classic thermostat. Advanced gives a slightly steadier temperature."
+    },
+    "advice_mix": {
+      "message": "With a mix of heating types, Advanced is the safe choice for floor heating. For rooms with radiators or electric heating you can choose Simple on that zone."
     }
   },
   "issues": {
@@ -282,6 +512,10 @@
     "watchdog_leftover": {
       "title": "A Shelly still has the watchdog script",
       "description": "The heating system was removed, but the watchdog script could not be deleted from the Shelly at {device}. If it is left there, it can start opening that Shelly's outputs on its own. Open the Shelly's web page, go to Scripts and delete the script named {script}. You can ignore this message afterwards."
+    },
+    "schedule_replaced": {
+      "title": "Night setback was replaced by intervals",
+      "description": "Night setback via a Schedule helper was replaced by built-in intervals — add them in the zone's settings. Open the heating system, open a zone's menu (the three dots), choose Edit zone and fill in the Schedule screen. Nothing was converted automatically, so until then the zones use their normal temperature all day. You can ignore this message afterwards."
     }
   }
 }

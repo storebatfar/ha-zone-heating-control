@@ -1,16 +1,94 @@
-"""Share of the cycle each zone is open for."""
+"""Zone sensors: share, the values in use, and the schedule."""
 
 from __future__ import annotations
 
-from homeassistant.components.sensor import SensorEntity, SensorStateClass
-from homeassistant.const import PERCENTAGE
+from collections.abc import Callable
+from dataclasses import dataclass
+from datetime import datetime
+from typing import Any
+
+from homeassistant.components.sensor import (
+    SensorDeviceClass,
+    SensorEntity,
+    SensorStateClass,
+)
+from homeassistant.const import (
+    PERCENTAGE,
+    EntityCategory,
+    UnitOfTemperature,
+    UnitOfTime,
+)
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
 from . import ZoneHeatingConfigEntry
+from .const import MAX_INTERVALS, MODE_ADVANCED, MODE_SIMPLE, PRESETS
 from .entity import ZoneEntity
 from .system import SystemController
+from .target import Mode
 from .zone import ZoneController
+
+ACTIVE_INTERVAL_OPTIONS = [
+    "normal",
+    *(f"interval_{n}" for n in range(1, MAX_INTERVALS + 1)),
+    "hold",
+    "vacation",
+    "preheat",
+    "off",
+    "frost",
+]
+
+
+@dataclass(frozen=True)
+class ConfigValue:
+    key: str
+    value: Callable[[ZoneController], float | str]
+    unit: str | None = None
+    options: list[str] | None = None
+    simple_only: bool = False
+
+
+CONFIG_VALUES = (
+    ConfigValue(
+        "control_mode",
+        lambda zone: zone.config.mode,
+        options=[MODE_SIMPLE, MODE_ADVANCED],
+    ),
+    ConfigValue(
+        "heating_type",
+        lambda zone: zone.config.heating_type,
+        options=list(PRESETS),
+    ),
+    ConfigValue(
+        "cycle_length", lambda zone: zone.config.cycle_s / 60, UnitOfTime.MINUTES
+    ),
+    ConfigValue(
+        "min_pulse", lambda zone: zone.config.min_pulse_s / 60, UnitOfTime.MINUTES
+    ),
+    ConfigValue(
+        "preheat_lead",
+        lambda zone: zone.config.preheat.total_seconds() / 60,
+        UnitOfTime.MINUTES,
+    ),
+    ConfigValue(
+        "hysteresis",
+        lambda zone: zone.config.hysteresis,
+        UnitOfTemperature.CELSIUS,
+        simple_only=True,
+    ),
+    ConfigValue(
+        "min_on_time",
+        lambda zone: zone.config.min_on_s / 60,
+        UnitOfTime.MINUTES,
+        simple_only=True,
+    ),
+    ConfigValue(
+        "min_off_time",
+        lambda zone: zone.config.min_off_s / 60,
+        UnitOfTime.MINUTES,
+        simple_only=True,
+    ),
+)
 
 
 async def async_setup_entry(
@@ -21,7 +99,13 @@ async def async_setup_entry(
     system = entry.runtime_data
     for subentry_id, zone in system.zones.items():
         async_add_entities(
-            [ZoneShareSensor(system, zone)], config_subentry_id=subentry_id
+            [
+                ZoneShareSensor(system, zone),
+                ZoneActiveIntervalSensor(system, zone),
+                ZoneNextChangeSensor(system, zone),
+                *(ZoneConfigSensor(system, zone, value) for value in CONFIG_VALUES),
+            ],
+            config_subentry_id=subentry_id,
         )
 
 
@@ -36,3 +120,62 @@ class ZoneShareSensor(ZoneEntity, SensorEntity):
     @property
     def native_value(self) -> float:
         return round(self.zone.share, 1)
+
+
+class ZoneConfigSensor(ZoneEntity, SensorEntity):
+    _attr_entity_category = EntityCategory.DIAGNOSTIC
+
+    def __init__(
+        self, system: SystemController, zone: ZoneController, spec: ConfigValue
+    ) -> None:
+        super().__init__(system, zone, spec.key)
+        self._spec = spec
+        self._attr_translation_key = spec.key
+        self._attr_native_unit_of_measurement = spec.unit
+        if spec.options is not None:
+            self._attr_device_class = SensorDeviceClass.ENUM
+            self._attr_options = spec.options
+        elif spec.unit == UnitOfTime.MINUTES:
+            self._attr_device_class = SensorDeviceClass.DURATION
+
+    @property
+    def available(self) -> bool:
+        return not self._spec.simple_only or self.zone.config.mode == MODE_SIMPLE
+
+    @property
+    def native_value(self) -> float | str:
+        return self._spec.value(self.zone)
+
+
+class ZoneActiveIntervalSensor(ZoneEntity, SensorEntity):
+    _attr_device_class = SensorDeviceClass.ENUM
+    _attr_options = ACTIVE_INTERVAL_OPTIONS
+    _attr_translation_key = "active_interval"
+
+    def __init__(self, system: SystemController, zone: ZoneController) -> None:
+        super().__init__(system, zone, "active_interval")
+
+    @property
+    def native_value(self) -> str:
+        mode = self.zone.result.mode
+        if mode is Mode.INTERVAL:
+            return f"interval_{self.zone.active_interval}"
+        return mode.value
+
+
+class ZoneNextChangeSensor(ZoneEntity, SensorEntity):
+    _attr_device_class = SensorDeviceClass.TIMESTAMP
+    _attr_translation_key = "next_change"
+
+    def __init__(self, system: SystemController, zone: ZoneController) -> None:
+        super().__init__(system, zone, "next_change")
+
+    @property
+    def native_value(self) -> datetime | None:
+        change = self.zone.shown_change
+        return change[0] if change else None
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        change = self.zone.shown_change
+        return {"temperature": change[1] if change else None}

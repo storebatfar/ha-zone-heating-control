@@ -124,6 +124,7 @@ def make_entry(
     hass: HomeAssistant,
     zones: list[dict[str, Any]],
     entry_id: str = SYSTEM_ENTRY_ID,
+    version: int = 2,
     **data: Any,
 ) -> MockConfigEntry:
     subentries = []
@@ -141,6 +142,7 @@ def make_entry(
     entry = MockConfigEntry(
         domain="zone_heating_control",
         entry_id=entry_id,
+        version=version,
         title="Gulvvarme",
         data={
             "name": "Gulvvarme",
