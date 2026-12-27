@@ -344,9 +344,9 @@ async def test_recalculation_keeps_closed_relays_closed_when_reopen_is_too_short
     hass, freezer
 ):
     zone, relay, _ = await make_zone(hass, temp=22.0)
-    freezer.tick(1600)
-    await zone.async_set_target(30.0)
-    assert zone.share == 100.0
+    freezer.tick(100)
+    await zone.async_set_target(22.5)
+    assert zone.share == 20.0
     assert relay.calls == [("close",)]
     assert not zone.is_open
 
@@ -355,9 +355,9 @@ async def test_recalculation_reopens_closed_relays_when_enough_time_remains(
     hass, freezer
 ):
     zone, relay, _ = await make_zone(hass, temp=22.0)
-    freezer.tick(1400)
+    freezer.tick(200)
     await zone.async_set_target(30.0)
-    assert relay.calls[-1] == ("open", 1800 + 60 - 1400)
+    assert relay.calls[-1] == ("open", 1800 + 60 - 200)
     assert zone.is_open
 
 

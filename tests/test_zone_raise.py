@@ -1,0 +1,122 @@
+"""Advanced mode: raising the target while the loop is closed starts a new cycle."""
+
+from __future__ import annotations
+
+from datetime import timedelta
+
+import pytest
+from homeassistant.util import dt as dt_util
+
+from custom_components.zone_heating_control.const import SENSOR_LOSS_AFTER
+
+from .test_zone_cycles import advance, make_zone
+from .test_zone_onoff import make_simple_zone
+
+LOSS_S = SENSOR_LOSS_AFTER.total_seconds()
+
+
+async def test_raise_while_closed_starts_new_cycle(hass, freezer):
+    zone, relay, _ = await make_zone(hass, temp=22.3, target=21.0, start=False)
+    zone.runtime.integral = 0.8 - 4.0 * 0.7 * 543 / 3600
+    await zone.async_start()
+    await hass.async_block_till_done()
+    started = dt_util.utcnow()
+    assert relay.calls == [("close",)]
+
+    await advance(hass, freezer, 543)
+    await zone.async_set_target(23.0)
+
+    assert zone.share == pytest.approx(28.8)
+    assert zone.runtime.integral == pytest.approx(0.8)
+    assert relay.calls[-1] == ("open", 518)
+    assert zone.is_open
+    restarted = dt_util.utcnow()
+    assert zone._cycle_start == restarted
+    assert zone._last_cycle == restarted
+
+    await advance(hass, freezer, 518)
+    assert relay.calls[-1] == ("close",)
+
+    opens = relay.calls.count(("open", 518))
+    freezer.move_to(started + timedelta(seconds=1800))
+    await advance(hass, freezer, 0)
+    assert relay.calls[-1] == ("close",)
+    assert zone._cycle_start == restarted
+
+    integral = zone.runtime.integral
+    freezer.move_to(restarted + timedelta(seconds=1800))
+    await advance(hass, freezer, 0)
+    assert zone._cycle_start == restarted + timedelta(seconds=1800)
+    assert zone.runtime.integral == pytest.approx(integral + 4.0 * 0.7 * 0.5)
+    assert relay.calls.count(("open", 518)) == opens
+    assert relay.calls[-1][0] == "open"
+
+
+async def test_second_raise_within_min_pulse_does_not_restart(hass, freezer):
+    zone, relay, _ = await make_zone(hass, temp=22.3, target=21.0)
+    await advance(hass, freezer, 543)
+    await zone.async_set_target(22.0)
+    restarted = dt_util.utcnow()
+    assert zone._cycle_start == restarted
+    assert not zone.is_open
+    integral = zone.runtime.integral
+
+    await advance(hass, freezer, 100)
+    await zone.async_set_target(23.0)
+
+    assert zone._cycle_start == restarted
+    assert zone._last_cycle == restarted
+    assert zone.runtime.integral == integral
+    open_s = round(zone.share / 100 * 1800)
+    assert relay.calls[-1] == ("open", open_s - 100)
+    assert zone.is_open
+
+
+async def test_raise_while_open_extends_as_before(hass, freezer):
+    zone, relay, _ = await make_zone(hass)
+    started = dt_util.utcnow()
+    await advance(hass, freezer, 400)
+    assert zone.is_open
+    await zone.async_set_target(22.0)
+    assert zone._cycle_start == started
+    assert zone.runtime.integral == 0.0
+    assert relay.calls[-1] == ("open", 1440 - 400)
+
+
+async def test_lower_unchanged(hass, freezer):
+    zone, relay, _ = await make_zone(hass)
+    started = dt_util.utcnow()
+    await advance(hass, freezer, 720)
+    assert not zone.is_open
+    calls = list(relay.calls)
+    await zone.async_set_target(20.5)
+    assert zone._cycle_start == started
+    assert zone.runtime.integral == 0.0
+    assert relay.calls[len(calls) :] == [("close",)]
+    assert not zone.is_open
+
+
+async def test_simple_mode_unaffected(hass, freezer):
+    zone, relay, _ = await make_simple_zone(hass, temp=21.0, target=21.0)
+    assert relay.calls == [("close",)]
+    last_cycle = zone._last_cycle
+    integral_at = zone.runtime.integral_at
+    await advance(hass, freezer, 600)
+    await zone.async_set_target(23.0)
+    assert relay.calls[-1] == ("open", 1860)
+    assert zone._last_cycle == last_cycle
+    assert zone.runtime.integral_at == integral_at
+
+
+async def test_raise_in_sensor_loss_fallback_does_not_restart(hass, freezer):
+    zone, _, _ = await make_zone(hass, temp=22.0)
+    started = dt_util.utcnow()
+    hass.states.async_set("sensor.t", "unavailable")
+    await hass.async_block_till_done()
+    await advance(hass, freezer, LOSS_S)
+    assert zone.share == 30.0
+    assert not zone.is_open
+    await advance(hass, freezer, 100)
+    await zone.async_set_target(23.0)
+    assert zone._cycle_start == started
+    assert not zone.is_open

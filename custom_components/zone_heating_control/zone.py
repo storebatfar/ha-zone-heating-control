@@ -230,9 +230,12 @@ class ZoneController:
             if only_if_running and not self._running:
                 return
             now = dt_util.utcnow()
+            before = self.result.target
             self._evaluate(now, 0.0, persist=False)
             if self._cycle_start is not None and self._on_off_active:
                 await self._drive_on_off(now, renew=False)
+            elif self._restart_on_rise(before, now):
+                await self._new_cycle(now)
             elif self._cycle_start is not None:
                 elapsed = (now - self._cycle_start).total_seconds()
                 open_s = self._open_s()
@@ -293,25 +296,40 @@ class ZoneController:
                 return
             if only_if_idle and self._cycle_start is not None:
                 return
-            now = dt_util.utcnow()
-            self._restart_cycle(now)
-            if self._last_cycle is None:
-                dt_hours = 0.0
-            else:
-                dt_hours = (
-                    min(
-                        (now - self._last_cycle).total_seconds(),
-                        2 * self._config.cycle_s,
-                    )
-                    / 3600
-                )
-            self._last_cycle = now
-            self._evaluate(now, dt_hours, persist=True)
-            if self._on_off_active:
-                await self._drive_on_off(now, renew=True)
-            else:
-                await self._drive(self._open_s(), 0.0, now)
+            await self._new_cycle(dt_util.utcnow())
         self._notify()
+
+    async def _new_cycle(self, now: datetime) -> None:
+        self._restart_cycle(now)
+        if self._last_cycle is None:
+            dt_hours = 0.0
+        else:
+            dt_hours = (
+                min(
+                    (now - self._last_cycle).total_seconds(),
+                    2 * self._config.cycle_s,
+                )
+                / 3600
+            )
+        self._last_cycle = now
+        self._evaluate(now, dt_hours, persist=True)
+        if self._on_off_active:
+            await self._drive_on_off(now, renew=True)
+        else:
+            await self._drive(self._open_s(), 0.0, now)
+
+    def _restart_on_rise(self, before: float | None, now: datetime) -> bool:
+        after = self.result.target
+        return (
+            self._onoff is None
+            and self._cycle_start is not None
+            and not self.is_open
+            and self.current_temperature is not None
+            and before is not None
+            and after is not None
+            and after > before
+            and (now - self._cycle_start).total_seconds() >= self._config.min_pulse_s
+        )
 
     def _restart_cycle(self, now: datetime) -> None:
         self._cycle_start = now
