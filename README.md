@@ -656,8 +656,9 @@ look at **Status**. It says what is wrong in a sentence.
 
 ## Where to see what it's doing
 
-Each zone is a device. Its entities. The entity IDs below are the ones a new install
-gets. An install that already had the sensors keeps the IDs it had (see
+Each zone is a device with these entities. The entity IDs below are the ones a new
+English install gets. An install that already had the sensors keeps the IDs it had, and a
+Danish install gets IDs from the Danish names (see
 [Upgrading from 2026.12.5](#upgrading-from-2026125)).
 
 | Entity | What it shows |
@@ -871,11 +872,15 @@ Nothing is converted and there is nothing you must do. What changes:
   diagnostic sensor, so it moved to **Diagnostic** on the zone's device page. It still
   has the `temperature` and `status` attributes. Use it in automations as before.
 - **Existing entity IDs stay the same.** Only the names and the grouping change, so
-  dashboards and automations keep working. A new install gets IDs from the new names, for
-  example `sensor.<zone>_next_change` for the text and `sensor.<zone>_next_change_time`
-  for the timestamp. An install that had the old names keeps for example
-  `sensor.<zone>_schedule` for the text and `sensor.<zone>_next_change` for the
-  timestamp, so check which one a card or template points to.
+  dashboards and automations keep working. The text and the timestamp swap names, so
+  check which one a card or template points to:
+
+  | | Text | Timestamp |
+  |---|---|---|
+  | Old English install | `sensor.<zone>_schedule` | `sensor.<zone>_next_change` |
+  | New English install | `sensor.<zone>_next_change` | `sensor.<zone>_next_change_time` |
+  | Old Danish install | `sensor.<zone>_tidsplan` | `sensor.<zone>_naeste_skift` |
+  | New Danish install | `sensor.<zone>_naeste_skift` | `sensor.<zone>_naeste_skift_tidspunkt` |
 - **New sensor: Status** for every room. It shows what the problem sensor says, in a
   sentence, or `No problems`. See
   [What the problem sensor says](#what-the-problem-sensor-says).
