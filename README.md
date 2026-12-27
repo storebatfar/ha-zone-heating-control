@@ -239,10 +239,11 @@ on the card, an interval or pre-heat starts, or vacation ends) or you switch the
 and the loop is closed, the zone does not wait for the current cycle to end. It starts a
 new cycle right away and works out the share again, so the new share applies from now.
 This happens at most once per [shortest pulse](#shortest-pulse), so small nudges do not
-make it switch back and forth. If the loop is already open, the pulse is extended or
-shortened within the current cycle as before, and lowering the target also works as
-before: the pulse is shortened, or closed now. A share below the shortest pulse still
-rounds down to closed. Simple mode already reacts immediately.
+make it switch back and forth. It needs a current temperature reading, so there is no
+early restart while the sensors are lost. If the loop is already open, the pulse is
+extended or shortened within the current cycle as before, and lowering the target also
+works as before: the pulse is shortened, or closed now. A share below the shortest pulse
+still rounds down to closed. Simple mode already reacts immediately.
 
 This suits slow heating such as a concrete floor, where on/off control overshoots. See
 [How kp and ki settle a room](#how-kp-and-ki-settle-a-room) for an example.
@@ -568,19 +569,21 @@ Good to know:
 
 Test mode is **on after a fresh install**. The switch is called **Test mode (relays not
 switched)** and sits on the system device. In this mode the integration calculates each
-zone's share and the pump state and shows them in the entities, but it sends no commands
-to relays or pump and no heartbeats, and the Shelly watchdogs stand down.
+zone's share and the pump state and shows them in the entities. While test mode is on it
+sends no commands to relays or pump and no heartbeats, and the Shelly watchdogs stand
+down. The one exception is the moment you switch it **on**: then it closes all loops and
+turns the pump off once, and after that it leaves everything alone.
 
 What you see while test mode is on:
 
-- The room card shows **idle** (or off, if the zone is off), never heating, because nothing is actually heating. The
-  climate entity has the attribute `test_mode: true`.
+- The room card shows **idle** (or off, if the zone is off), never heating, because
+  nothing is actually heating. The climate entity has the attribute `test_mode: true`.
 - The share is still calculated and shown on the Share sensor and in the climate's
   `share` attribute. It shows what the zone would do.
-- The [Loop open](#how-to-see-what-a-room-is-doing) sensor is off, because no relay is
-  being opened by the integration.
+- The [Loop open](#how-to-see-what-a-room-is-doing) sensor is always off. It does not
+  report the relays, because something else may have switched them.
 
-What test mode does not do: it does not switch, close or test any relay, and it does not
+What test mode does not do: it does not test any relay, and while it is on it does not
 send anything to the Shellies. If a relay is on for another reason, test mode leaves it
 alone.
 
@@ -724,6 +727,11 @@ Per system:
 | `number.<system>_vacation_temperature` | The vacation temperature. |
 | `datetime.<system>_vacation_ends` | Optional return date and time. |
 
+Entity IDs follow the language of your install. The test mode ID above is the English
+one. A Danish install gets its own, made from **Testtilstand (styrer ikke relæer)**.
+An install that already had the switch keeps the ID it had, for example
+`switch.<system>_watch_only` or `switch.<system>_kun_overvagning`.
+
 ## Repairs
 
 The integration raises these in **Settings > System > Repairs**:
@@ -790,9 +798,11 @@ Nothing is converted and there is nothing you must do. What changes:
 
 - **Watch-only is now called test mode.** The switch is named **Test mode (relays not
   switched)**. Existing installs keep the entity ID they had (for example
-  `switch.<system>_watch_only`), so automations and dashboards keep working. New installs
-  get an ID from the new name. In test mode the room card now shows **idle** instead of
-  heating, and has a `test_mode` attribute. The share is still calculated.
+  `switch.<system>_watch_only` or `switch.<system>_kun_overvagning`), so automations and
+  dashboards keep working. New installs get an ID from the new name, in the language of
+  the install (English: `switch.<system>_test_mode_relays_not_switched`). In test mode
+  the room card now shows **idle** instead of heating, and has a `test_mode` attribute.
+  The share is still calculated.
 - **Raising the target starts a new cycle at once** in Advanced mode, if the loop is
   closed, and so does switching a zone on. Before, the zone waited for the next cycle,
   which could take up to a whole cycle. See [How Advanced works](#how-advanced-works).

@@ -136,6 +136,18 @@ async def test_test_mode_attribute(hass, make_system):
     assert state.attributes["hvac_action"] == "heating"
 
 
+async def test_card_follows_test_mode_turned_on(hass, make_system):
+    _, system = await setup_stue(make_system, hass)
+    state = hass.states.get("climate.stue")
+    assert state.attributes["test_mode"] is False
+    assert state.attributes["hvac_action"] == "heating"
+    await system.async_set_watch_only(True)
+    await hass.async_block_till_done()
+    state = hass.states.get("climate.stue")
+    assert state.attributes["test_mode"] is True
+    assert state.attributes["hvac_action"] == "idle"
+
+
 async def test_watch_only_switch_keeps_entity_id_with_new_name(hass, make_system):
     entities = er.async_get(hass)
     old = entities.async_get_or_create(

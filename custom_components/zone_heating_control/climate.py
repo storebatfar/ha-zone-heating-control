@@ -51,6 +51,10 @@ class ZoneClimate(ZoneEntity, ClimateEntity):
         self._attr_min_temp = zone.config.min_temp
         self._attr_max_temp = zone.config.max_temp
 
+    async def async_added_to_hass(self) -> None:
+        await super().async_added_to_hass()
+        self.async_on_remove(self.system.add_listener(self.async_write_ha_state))
+
     @property
     def hvac_mode(self) -> HVACMode:
         return HVACMode.HEAT if self.zone.runtime.hvac_on else HVACMode.OFF

@@ -52,18 +52,6 @@ from custom_components.zone_heating_control.zone_config import ZoneConfig
 
 from .common import MAC, add_shelly_switch, make_entry, set_temp, zone_data
 
-
-def stubbed_setup():
-    def _setup(hass, entry):
-        entry.runtime_data = SimpleNamespace(async_shutdown=AsyncMock())
-        return True
-
-    return patch(
-        "custom_components.zone_heating_control.async_setup_entry",
-        side_effect=_setup,
-    )
-
-
 SAFETY = {
     CONF_USE_WATCHDOG: True,
     CONF_FALLBACK_SHARE: 30,
@@ -81,6 +69,17 @@ ADVANCED = (
     CONF_MIN_OFF,
 )
 ALL_DAYS = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"]
+
+
+def stubbed_setup():
+    def _setup(hass, entry):
+        entry.runtime_data = SimpleNamespace(async_shutdown=AsyncMock())
+        return True
+
+    return patch(
+        "custom_components.zone_heating_control.async_setup_entry",
+        side_effect=_setup,
+    )
 
 
 def zone_input(**overrides: Any) -> dict[str, Any]:
