@@ -74,6 +74,12 @@ def test_diagnostic_sensor_names_match_the_zone_form_labels():
                     labels = labels["sections"][where[0]]
                 label = labels["data"][where[-1]].split(" (")[0]
                 assert sensors[sensor]["name"] == label, (path.name, step, sensor)
+        tuning = steps["simple"]["sections"]["fine_tuning"]["data"]
+        stem, off_word = tuning["shortest_on_off"].split(" (")[0].split("/")
+        on_name = stem
+        off_name = f"{stem.rsplit(' ', 1)[0]} {off_word}"
+        assert sensors["min_on_time"]["name"] == on_name, path.name
+        assert sensors["min_off_time"]["name"] == off_name, path.name
 
 
 def test_active_interval_hold_state_is_a_plain_word():

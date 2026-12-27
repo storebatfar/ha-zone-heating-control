@@ -287,8 +287,8 @@ async def test_diagnostic_sensors_use_stored_values_over_presets(
     assert hass.states.get("sensor.stue_shortest_pulse").state == "2.0"
     assert hass.states.get("sensor.stue_pre_heat_time").state == "45.0"
     assert hass.states.get("sensor.stue_hysteresis").state == "0.4"
-    assert hass.states.get("sensor.stue_minimum_on_time").state == "6.0"
-    assert hass.states.get("sensor.stue_minimum_off_time").state == "7.0"
+    assert hass.states.get("sensor.stue_shortest_time_on").state == "6.0"
+    assert hass.states.get("sensor.stue_shortest_time_off").state == "7.0"
 
 
 async def test_simple_only_diagnostics_unavailable_in_advanced(
@@ -300,8 +300,8 @@ async def test_simple_only_diagnostics_unavailable_in_advanced(
     entities = er.async_get(hass)
     for entity_id in (
         "sensor.stue_hysteresis",
-        "sensor.stue_minimum_on_time",
-        "sensor.stue_minimum_off_time",
+        "sensor.stue_shortest_time_on",
+        "sensor.stue_shortest_time_off",
     ):
         assert hass.states.get(entity_id).state == "unavailable", entity_id
         entry = entities.async_get(entity_id)
@@ -319,8 +319,8 @@ async def test_simple_diagnostics_show_preset_values(hass, make_system, freezer)
     hysteresis = hass.states.get("sensor.stue_hysteresis")
     assert hysteresis.state == "0.5"
     assert hysteresis.attributes["unit_of_measurement"] == "°C"
-    assert hass.states.get("sensor.stue_minimum_on_time").state == "3.0"
-    assert hass.states.get("sensor.stue_minimum_off_time").state == "3.0"
+    assert hass.states.get("sensor.stue_shortest_time_on").state == "3.0"
+    assert hass.states.get("sensor.stue_shortest_time_off").state == "3.0"
 
 
 async def test_active_interval_and_next_change_sensors(hass, make_system, freezer):

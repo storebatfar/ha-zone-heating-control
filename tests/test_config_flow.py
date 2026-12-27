@@ -1095,9 +1095,20 @@ async def test_mode_switch_keeps_other_mode_values(hass):
     assert (data[CONF_HYSTERESIS], data[CONF_MIN_ON], data[CONF_MIN_OFF]) == (0.8, 4, 6)
 
     result = await start_zone_flow(hass, entry, "reconfigure", "a")
-    result = await submit_zone_and_schedule(
-        hass, result["flow_id"], control_mode="simple"
-    )
+    result = await submit_zone(hass, result["flow_id"], control_mode="simple")
+    assert result["step_id"] == "simple"
+    assert suggested(result["data_schema"]) == {
+        CONF_MIN_TEMP: 5,
+        CONF_MAX_TEMP: 30,
+        CONF_HYSTERESIS: 0.8,
+        "fine_tuning": None,
+    }
+    assert suggested(section_schema(result, "fine_tuning")) == {
+        CONF_PREHEAT: 150,
+        "shortest_on_off": 4,
+    }
+    result = await submit_settings(hass, result["flow_id"], "simple")
+    await hass.config_entries.subentries.async_configure(result["flow_id"], {})
     data = entry.subentries["a"].data
     assert data[CONF_CONTROL_MODE] == "simple"
     assert (data[CONF_CYCLE], data[CONF_KP]) == (25, 45)

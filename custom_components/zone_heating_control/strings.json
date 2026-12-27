@@ -198,7 +198,7 @@
         },
         "simple": {
           "title": "Simple (on/off) settings",
-          "description": "The loop opens when the room drops below the target minus the hysteresis, and closes when it reaches the target. Example: a 21 °C target with 0.5 °C hysteresis turns on at 20.5 °C and off at 21 °C.\n\nThe fields show the values the zone uses. A value left at the heating type's default keeps following the type if you change it later.",
+          "description": "The loop opens when the room drops below the target minus the hysteresis, and closes when it reaches the target. Example: a 21 °C target with 0.5 °C hysteresis turns on at 20.5 °C and off at 21 °C. The shortest time on/off is saved as both the shortest time on and the shortest time off.\n\nThe fields show the values the zone uses. A value left at the heating type's default keeps following the type if you change it later.",
           "data": {
             "min_temp": "Lowest target (°C)",
             "max_temp": "Highest target (°C)",
@@ -215,10 +215,10 @@
               "description": "Optional. The defaults suit the heating type.",
               "data": {
                 "preheat_minutes": "Pre-heat time (minutes)",
-                "shortest_on_off": "Shortest on/off time (minutes)"
+                "shortest_on_off": "Shortest time on/off (minutes)"
               },
               "data_description": {
-                "preheat_minutes": "How early the room starts heating before a scheduled rise, so it's warm when the rise is due. Example: 22 °C from 16:00 with 150 min starts heating at 13:30. Only for rises; drops start on time. Also used before you come home from vacation. Longer for slow concrete floors, shorter for radiators. The default depends on the heating type.",
+                "preheat_minutes": "How early the room starts heating before a scheduled rise, so it's warm when the rise is due. Example: 22 °C from 16:00 with 150 min starts heating at 13:30. Only for rises; drops start on time. Also used before you come home from vacation. Longer for slow concrete floors, shorter for radiators. Too long warms the room early and uses more energy; too short and the room is still cold when the rise is due. The default depends on the heating type.",
                 "shortest_on_off": "The least time a loop stays open, or stays closed, before it can switch again. Stops the valve flipping back and forth when the temperature hovers at the edge. Longer means fewer switches but bigger swings; shorter follows the target more closely. Default: the heating type's shortest pulse."
               }
             }
@@ -237,9 +237,9 @@
           "data_description": {
             "min_temp": "The target temperature can't be set lower than this. Default 5 °C.",
             "max_temp": "The target temperature can't be set higher than this. Default 30 °C.",
-            "cycle_minutes": "How often the room re-decides how much heat it needs. 30 min with a 20 % share means open 6 min and closed 24 min, every half hour. Longer means fewer switches and coarser heat; shorter means smoother heat but more switching. Valve heads need 3–5 min to open, so very short cycles waste time. The default depends on the heating type.",
-            "min_pulse_minutes": "A share shorter than this rounds down to \"closed\", and one that would leave less than this closed rounds up to \"open the whole cycle\". This is because valve heads can't do very short openings. Must be less than half the cycle length. The default depends on the heating type.",
-            "preheat_minutes": "How early the room starts heating before a scheduled rise, so it's warm when the rise is due. Example: 22 °C from 16:00 with 150 min starts heating at 13:30. Only for rises; drops start on time. Also used before you come home from vacation. Longer for slow concrete floors, shorter for radiators. The default depends on the heating type."
+            "cycle_minutes": "How often the room re-decides how much heat it needs. 30 min with a 20 % share means open 6 min and closed 24 min, every half hour. Longer means fewer switches and less even heat; shorter means smoother heat but more switching. Valve heads need 3–5 min to open, so very short cycles waste time. The default depends on the heating type.",
+            "min_pulse_minutes": "A share shorter than this rounds down to \"closed\", and one that would leave less than this closed rounds up to \"open the whole cycle\". This is because valve heads can't do very short openings. Higher protects the valve heads and avoids pointless short openings; lower allows finer control. Must be less than half the cycle length. The default depends on the heating type.",
+            "preheat_minutes": "How early the room starts heating before a scheduled rise, so it's warm when the rise is due. Example: 22 °C from 16:00 with 150 min starts heating at 13:30. Only for rises; drops start on time. Also used before you come home from vacation. Longer for slow concrete floors, shorter for radiators. Too long warms the room early and uses more energy; too short and the room is still cold when the rise is due. The default depends on the heating type."
           },
           "sections": {
             "expert": {
@@ -251,7 +251,7 @@
               },
               "data_description": {
                 "kp": "How hard the room reacts to being too cold right now: share % added per °C below target. With kp 40: 0.5 °C too cold → 20 %, 1 °C → 40 %. Higher reacts faster but overshoots more on slow floors. Lower is calmer but slower to recover. The default depends on the heating type.",
-                "ki": "How fast the room learns the share it needs to hold the target: % added per hour for each °C it's still too cold. This learned share is what holds 21 °C on a normal day. Higher learns faster but can swing slowly back and forth. Lower settles more slowly after the weather changes. Only change kp/ki if a room keeps overshooting or keeps lagging, and change one at a time."
+                "ki": "How fast the room learns the share it needs to hold the target: % added per hour for each °C it's still too cold. This learned share is what holds 21 °C on a normal day. Higher learns faster but can swing slowly back and forth. Lower settles more slowly after the weather changes. Only change kp/ki if a room keeps overshooting or keeps lagging, and change one at a time. The default depends on the heating type."
               }
             }
           }
@@ -324,7 +324,7 @@
         "pulse_too_long": "The shortest pulse must be less than half the cycle length.",
         "no_sensors": "Choose at least one temperature sensor.",
         "no_relays": "Choose at least one relay.",
-        "min_on_too_long": "The shortest on/off time must be shorter than the zone's cycle length ({cycle} min).",
+        "min_on_too_long": "The shortest time on/off must be shorter than the zone's cycle length ({cycle} min).",
         "overlap": "This interval overlaps another interval on {day}. Change the times or the days.",
         "same_start_end": "The start time and end time are the same. Choose different times.",
         "no_days": "Choose at least one day for this interval.",
@@ -433,10 +433,10 @@
         "name": "Hysteresis"
       },
       "min_on_time": {
-        "name": "Minimum on time"
+        "name": "Shortest time on"
       },
       "min_off_time": {
-        "name": "Minimum off time"
+        "name": "Shortest time off"
       },
       "active_interval": {
         "name": "Active interval",
