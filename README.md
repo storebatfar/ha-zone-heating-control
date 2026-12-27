@@ -33,8 +33,10 @@ explained below in plain words, including what happens if you raise or lower it.
 - **Dead valve detection** where a relay has a power sensor.
 - **Watch-only mode** that calculates everything but switches nothing. Good for
   checking the behaviour before you hand over a real house.
-- **The values in use are visible.** Each zone shows its mode, heating type and tuning
-  values as sensors, plus what the schedule is doing now and when it changes next.
+- **The values in use are visible.** Each zone shows its control mode, heating type,
+  cycle length, shortest pulse, pre-heat time and Simple-mode values as sensors, plus what
+  the schedule is doing now and when it changes next. Reaction (kp) and patience (ki) are
+  shown filled in under **Edit zone**.
 - English and Danish UI.
 
 ## Requirements
@@ -654,6 +656,8 @@ Night setback with a **Schedule helper** is gone. It is replaced by the built-in
 - The climate attribute `setback_active` is gone and the `mode` value `setback` is
   replaced by `interval`, `hold` and `normal`. Update any automations or dashboards that
   used them.
+- Going back to 2026.12.1 needs a backup restore, because 2026.12.1 can't load the
+  upgraded system. Take a backup before you upgrade.
 
 ## Limitations
 
