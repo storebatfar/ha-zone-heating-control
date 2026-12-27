@@ -238,7 +238,7 @@
             "min_temp": "Måltemperaturen kan ikke sættes lavere end dette. Standard 5 °C.",
             "max_temp": "Måltemperaturen kan ikke sættes højere end dette. Standard 30 °C.",
             "cycle_minutes": "Hvor ofte rummet tager stilling til, hvor meget varme det skal have. 30 min med en andel på 20 % betyder åben i 6 min og lukket i 24 min, hver halve time. Længere giver færre skift og mere ujævn varme; kortere giver jævnere varme, men flere skift. Ventilmotorer skal bruge 3–5 min på at åbne, så meget korte cykler spilder tid. Standarden afhænger af varmetypen.",
-            "min_pulse_minutes": "En andel, der giver en åbning kortere end dette, rundes ned til \"lukket\", og en andel, der ville give en lukning kortere end dette, rundes op til \"åben hele cyklussen\". Det er, fordi ventilmotorer ikke kan klare meget korte åbninger. Højere skåner ventilmotorerne og undgår korte åbninger, der ikke gør nytte; lavere giver finere styring. Skal være under halvdelen af cykluslængden. Standarden afhænger af varmetypen.",
+            "min_pulse_minutes": "Ville sløjfen være åben kortere end dette, forbliver den lukket, og ville den være lukket kortere end dette, står den åben hele cyklussen. Det er, fordi ventilmotorer ikke kan klare meget korte åbninger. Højere skåner ventilmotorerne og undgår korte åbninger, der ikke gør nytte; lavere giver finere styring. Skal være under halvdelen af cykluslængden. Standarden afhænger af varmetypen.",
             "preheat_minutes": "Hvor tidligt rummet begynder at varme op før en planlagt stigning, så det er varmt, når stigningen skal ske. Eksempel: 22 °C fra kl. 16:00 med 150 min begynder at varme kl. 13:30. Kun ved stigninger; fald starter til tiden. Bruges også, før du kommer hjem fra ferie. Længere til langsomme betongulve, kortere til radiatorer. Er tiden for lang, bliver rummet varmt for tidligt og bruger mere energi; er den for kort, er rummet stadig koldt, når stigningen skal ske. Standarden afhænger af varmetypen."
           },
           "sections": {
@@ -251,7 +251,7 @@
               },
               "data_description": {
                 "kp": "Hvor kraftigt rummet reagerer på at være for koldt lige nu: procent, der lægges til andelen pr. °C under målet. Med kp 40: 0,5 °C for koldt → 20 %, 1 °C → 40 %. Højere reagerer hurtigere, men skyder mere over målet på langsomme gulve. Lavere er roligere, men tager længere tid om at komme op på målet igen. Standarden afhænger af varmetypen.",
-                "ki": "Hvor hurtigt rummet lærer den andel, det skal bruge for at holde målet: procent, der lægges til pr. time for hver °C, det stadig er for koldt. Det er den lærte andel, der holder 21 °C på en almindelig dag. Højere lærer hurtigere, men kan få temperaturen til at svinge langsomt op og ned. Lavere tager længere tid om at falde til ro, når vejret skifter. Ret kun kp/ki, hvis et rum bliver ved med at blive for varmt eller ikke når målet, og ret kun én ad gangen. Standarden afhænger af varmetypen."
+                "ki": "Hvor hurtigt rummet lærer den andel, det skal bruge for at holde målet: procent, der lægges til pr. time for hver °C, det stadig er for koldt. Det er den lærte andel, der holder 21 °C på en almindelig dag. Højere lærer hurtigere, men kan få temperaturen til at svinge langsomt op og ned. Lavere tager længere tid om at falde til ro, når vejret skifter. Ret kun kp/ki, hvis et rum gang på gang bliver for varmt eller halter efter, og ret kun én ad gangen. Standarden afhænger af varmetypen."
               }
             }
           }
