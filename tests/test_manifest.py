@@ -17,7 +17,7 @@ def test_manifest_matches_hacs_and_domain():
     assert manifest["config_flow"] is True
     assert manifest["requirements"] == []
     assert manifest["iot_class"] == "calculated"
-    assert manifest["version"] == "2026.12.5"
+    assert manifest["version"] == "2026.12.6"
     assert re.fullmatch(r"20\d\d\.\d{1,2}\.\d+", manifest["version"])
     assert json.loads(Path("hacs.json").read_text())["homeassistant"] == "2026.2.0"
 

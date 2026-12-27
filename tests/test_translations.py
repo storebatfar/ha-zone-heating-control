@@ -195,3 +195,16 @@ def test_setup_safety_step_explains_test_mode():
     ):
         step = _load(PACKAGE / name)["config"]["step"]["safety"]
         assert phrase in step["description"], name
+
+
+def test_next_change_names():
+    expected = {
+        "strings.json": ("Next change", "Next change (time)", "Status"),
+        "translations/en.json": ("Next change", "Next change (time)", "Status"),
+        "translations/da.json": ("Næste skift", "Næste skift (tidspunkt)", "Status"),
+    }
+    for name, (text, timestamp, status) in expected.items():
+        sensors = _load(PACKAGE / name)["entity"]["sensor"]
+        assert sensors["schedule_text"]["name"] == text, name
+        assert sensors["next_change"]["name"] == timestamp, name
+        assert sensors["status_text"]["name"] == status, name

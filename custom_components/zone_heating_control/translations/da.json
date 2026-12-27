@@ -456,7 +456,7 @@
         }
       },
       "next_change": {
-        "name": "Næste skift",
+        "name": "Næste skift (tidspunkt)",
         "state_attributes": {
           "status": {
             "name": "Status",
@@ -469,7 +469,10 @@
         }
       },
       "schedule_text": {
-        "name": "Tidsplan"
+        "name": "Næste skift"
+      },
+      "status_text": {
+        "name": "Status"
       }
     },
     "switch": {
