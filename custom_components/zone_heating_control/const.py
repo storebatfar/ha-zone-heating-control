@@ -85,11 +85,13 @@ class HeatingPreset:
     hysteresis: float
 
 
+SIMPLE_HYSTERESIS = 0.5
+
 PRESETS: dict[str, HeatingPreset] = {
-    "floor_concrete": HeatingPreset(30, 5, 150, 40.0, 4.0, True, 0.3),
-    "floor_light": HeatingPreset(20, 4, 60, 50.0, 8.0, True, 0.3),
-    "radiator": HeatingPreset(15, 3, 20, 60.0, 15.0, True, 0.5),
-    "electric": HeatingPreset(15, 1, 60, 50.0, 8.0, False, 0.3),
+    "floor_concrete": HeatingPreset(30, 5, 150, 40.0, 4.0, True, SIMPLE_HYSTERESIS),
+    "floor_light": HeatingPreset(20, 4, 60, 50.0, 8.0, True, SIMPLE_HYSTERESIS),
+    "radiator": HeatingPreset(15, 3, 20, 60.0, 15.0, True, SIMPLE_HYSTERESIS),
+    "electric": HeatingPreset(15, 1, 60, 50.0, 8.0, False, SIMPLE_HYSTERESIS),
 }
 
 SENSOR_LOSS_AFTER = timedelta(minutes=10)
