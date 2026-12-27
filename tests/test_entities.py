@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 from datetime import UTC, datetime, timedelta
 from zoneinfo import ZoneInfo
 
@@ -14,10 +15,19 @@ from homeassistant.util import dt as dt_util
 from pytest_homeassistant_custom_component.common import async_fire_time_changed
 
 from custom_components.zone_heating_control import climate
+from custom_components.zone_heating_control import sensor as sensor_module
 from custom_components.zone_heating_control.climate import temperature_api
 from custom_components.zone_heating_control.const import DOMAIN
+from custom_components.zone_heating_control.sensor import ZoneStatusText
 
-from .common import MAC, SYSTEM_ENTRY_ID, add_shelly_switch, set_temp, zone_data
+from .common import (
+    MAC,
+    SYSTEM_ENTRY_ID,
+    add_shelly_switch,
+    make_entry,
+    set_temp,
+    zone_data,
+)
 
 SYSTEM_ENTITIES = (
     "switch.gulvvarme_heating_season",
@@ -382,6 +392,185 @@ async def test_problem_message_when_nothing_is_wrong(
     assert problem(hass).attributes["message"] == expected
 
 
+def status(hass):
+    return hass.states.get("sensor.stue_status")
+
+
+async def test_timestamp_sensor_is_diagnostic(hass, make_system):
+    await setup_stue(make_system, hass)
+    entities = er.async_get(hass)
+    time_entry = entities.async_get("sensor.stue_next_change_time")
+    assert time_entry.unique_id == "stue_next_change"
+    assert time_entry.entity_category is EntityCategory.DIAGNOSTIC
+    assert entities.async_get("sensor.stue_status").entity_category is None
+
+
+async def test_timestamp_sensor_becomes_diagnostic_when_already_registered(
+    hass, make_system
+):
+    add_shelly_switch(hass, "switch.stue", MAC, 0)
+    set_temp(hass, "sensor.stue", 20.0)
+    entry = make_entry(hass, [zone_data(subentry_id="stue")], use_watchdog=False)
+    entities = er.async_get(hass)
+    old = entities.async_get_or_create(
+        "sensor",
+        DOMAIN,
+        "stue_next_change",
+        config_entry=entry,
+        config_subentry_id="stue",
+        suggested_object_id="stue_naeste_skift",
+    )
+    assert old.entity_category is None
+
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+
+    assert (
+        entities.async_get("sensor.stue_naeste_skift").entity_category
+        is EntityCategory.DIAGNOSTIC
+    )
+
+
+async def test_existing_ids_kept_after_rename(hass, make_system):
+    add_shelly_switch(hass, "switch.stue", MAC, 0)
+    set_temp(hass, "sensor.stue", 20.0)
+    entry = make_entry(hass, [zone_data(subentry_id="stue")], use_watchdog=False)
+    entities = er.async_get(hass)
+    for unique_id, object_id in (
+        ("stue_schedule_text", "stue_tidsplan"),
+        ("stue_next_change", "stue_naeste_skift"),
+    ):
+        entities.async_get_or_create(
+            "sensor",
+            DOMAIN,
+            unique_id,
+            config_entry=entry,
+            config_subentry_id="stue",
+            suggested_object_id=object_id,
+        )
+
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+
+    assert hass.states.get("sensor.stue_tidsplan").state == "Nothing scheduled"
+    assert hass.states.get("sensor.stue_naeste_skift").state == "unknown"
+    assert entities.async_get_entity_id("sensor", DOMAIN, "stue_schedule_text") == (
+        "sensor.stue_tidsplan"
+    )
+    assert entities.async_get_entity_id("sensor", DOMAIN, "stue_next_change") == (
+        "sensor.stue_naeste_skift"
+    )
+    assert hass.states.get("sensor.stue_next_change") is None
+    assert hass.states.get("sensor.stue_next_change_time") is None
+
+
+@pytest.mark.parametrize(
+    ("language", "problems", "expected"),
+    [
+        (
+            "en",
+            {"actuator": ["switch.stue", "switch.kok"]},
+            (
+                "The valve heads on Stue relay and Kok relay draw no power even though "
+                "the relays are on. Check the wiring or the valve heads."
+            ),
+        ),
+        (
+            "da",
+            {"actuator": ["switch.stue", "switch.kok"]},
+            (
+                "Ventilmotorerne på Stue relay og Kok relay trækker ingen strøm, selvom "
+                "relæerne er tændt. Tjek ledningerne eller ventilmotorerne."
+            ),
+        ),
+        (
+            "en",
+            {"relay": ["switch.stue"]},
+            (
+                "Stue relay can't be reached in Home Assistant. Check that the device "
+                "is online."
+            ),
+        ),
+        (
+            "da",
+            {"relay": ["switch.stue"]},
+            "Stue relay kan ikke nås i Home Assistant. Tjek at enheden er online.",
+        ),
+        ("en", {"sensor": []}, SENSOR_EN),
+        ("en", {}, "No problems"),
+        ("da", {}, "Ingen problemer"),
+    ],
+)
+async def test_status_matches_problem_message(
+    hass, make_system, language, problems, expected
+):
+    hass.config.language = language
+    _, system = await setup_stue(make_system, hass)
+    hass.states.async_set("switch.stue", "on", {"friendly_name": "Stue relay"})
+    hass.states.async_set("switch.kok", "on", {"friendly_name": "Kok relay"})
+    await hass.async_block_till_done()
+    await raise_problems(hass, system, problems)
+    assert status(hass).state == expected
+    assert status(hass).attributes["message"] == expected
+    assert status(hass).attributes["message"] == problem(hass).attributes["message"]
+
+
+async def test_status_truncates_at_255(hass, make_system):
+    _, system = await setup_stue(make_system, hass)
+    names = {f"switch.long_{n}": f"Relay {'x' * 30} {n}" for n in range(12)}
+    for entity_id, name in names.items():
+        hass.states.async_set(entity_id, "on", {"friendly_name": name})
+    await hass.async_block_till_done()
+    await raise_problems(hass, system, {"relay": list(names)})
+    full = problem(hass).attributes["message"]
+    assert len(full) > 255
+    assert len(status(hass).state) == 255
+    assert status(hass).state == full[:254] + "…"
+    assert status(hass).attributes["message"] == full
+
+
+async def test_status_keeps_a_message_of_exactly_255(hass, make_system):
+    _, system = await setup_stue(make_system, hass)
+    base = (
+        "{names} can't be reached in Home Assistant. Check that the device is online."
+    )
+    overhead = len(base.format(names=""))
+    name = "x" * (255 - overhead)
+    hass.states.async_set("switch.stue", "on", {"friendly_name": name})
+    await hass.async_block_till_done()
+    await raise_problems(hass, system, {"relay": ["switch.stue"]})
+    assert len(status(hass).state) == 255
+    assert "…" not in status(hass).state
+
+
+async def test_status_is_none_while_texts_load(hass, make_system):
+    _, system = await setup_stue(make_system, hass)
+    fresh = ZoneStatusText(system, system.zones["stue"])
+    assert fresh.native_value is None
+    assert fresh.extra_state_attributes == {"message": None}
+
+
+async def test_status_waits_for_its_texts_before_listening(
+    hass, make_system, monkeypatch
+):
+    loading = asyncio.Event()
+    release = asyncio.Event()
+    original = sensor_module.async_texts
+
+    async def slow(hass_, category):
+        loading.set()
+        await release.wait()
+        return await original(hass_, category)
+
+    monkeypatch.setattr(sensor_module, "async_texts", slow)
+    task = hass.async_create_task(setup_stue(make_system, hass))
+    await loading.wait()
+    release.set()
+    _, system = await task
+    await raise_problems(hass, system, {"sensor": []})
+    assert status(hass).state == SENSOR_EN
+
+
 async def test_loop_open_follows_real_relays(hass, make_system):
     await setup_stue(make_system, hass)
     state = hass.states.get("binary_sensor.stue_loop_open")
@@ -640,8 +829,8 @@ async def test_diagnostic_sensors_show_effective_values(hass, make_system, freez
     cycle = hass.states.get("sensor.stue_cycle_length")
     assert cycle.attributes["unit_of_measurement"] == "min"
 
-    for entity_id in ("sensor.stue_active_interval", "sensor.stue_next_change"):
-        assert entities.async_get(entity_id).entity_category is None
+    assert entities.async_get("sensor.stue_active_interval").entity_category is None
+    assert entities.async_get("sensor.stue_next_change").entity_category is None
 
 
 async def test_diagnostic_sensors_use_stored_values_over_presets(
@@ -792,7 +981,7 @@ async def test_active_interval_and_next_change_sensors(hass, make_system, freeze
         "off",
         "frost",
     ]
-    change = hass.states.get("sensor.stue_next_change")
+    change = hass.states.get("sensor.stue_next_change_time")
     assert change.attributes["device_class"] == "timestamp"
     assert dt_util.parse_datetime(change.state) == datetime(
         2027, 1, 4, 16, 0, tzinfo=CPH
@@ -808,7 +997,7 @@ async def test_active_interval_and_next_change_sensors(hass, make_system, freeze
     async_fire_time_changed(hass)
     await hass.async_block_till_done()
     assert hass.states.get("sensor.stue_active_interval").state == "interval_1"
-    change = hass.states.get("sensor.stue_next_change")
+    change = hass.states.get("sensor.stue_next_change_time")
     assert dt_util.parse_datetime(change.state) == datetime(
         2027, 1, 5, 5, 0, tzinfo=CPH
     )
@@ -858,7 +1047,7 @@ async def test_next_change_is_empty_without_intervals(hass, make_system, freezer
     await setup_scheduled(
         make_system, hass, freezer, datetime(2027, 1, 4, 10, 0, tzinfo=CPH)
     )
-    change = hass.states.get("sensor.stue_next_change")
+    change = hass.states.get("sensor.stue_next_change_time")
     assert change.state == "unknown"
     assert change.attributes["temperature"] is None
 
@@ -973,7 +1162,7 @@ async def test_next_change_shows_hold_end(hass, make_system, freezer):
         {"entity_id": "climate.stue", "temperature": 23.0},
         blocking=True,
     )
-    change = hass.states.get("sensor.stue_next_change")
+    change = hass.states.get("sensor.stue_next_change_time")
     assert dt_util.parse_datetime(change.state) == datetime(
         2027, 1, 5, 5, 0, tzinfo=CPH
     )
@@ -991,7 +1180,7 @@ async def test_next_change_during_vacation_is_the_return(hass, make_system, free
     await hass.services.async_call(
         "switch", "turn_on", {"entity_id": "switch.gulvvarme_vacation"}, blocking=True
     )
-    change = hass.states.get("sensor.stue_next_change")
+    change = hass.states.get("sensor.stue_next_change_time")
     assert change.state == "unknown"
     assert change.attributes["temperature"] is None
 
@@ -1004,7 +1193,7 @@ async def test_next_change_during_vacation_is_the_return(hass, make_system, free
         },
         blocking=True,
     )
-    change = hass.states.get("sensor.stue_next_change")
+    change = hass.states.get("sensor.stue_next_change_time")
     assert dt_util.parse_datetime(change.state) == datetime(
         2027, 1, 9, 17, 0, tzinfo=CPH
     )
@@ -1034,7 +1223,7 @@ async def test_next_change_hides_the_vacation_return_while_heating_is_off(
     await hass.services.async_call(
         "switch", "turn_on", {"entity_id": "switch.gulvvarme_vacation"}, blocking=True
     )
-    assert hass.states.get("sensor.stue_next_change").state != "unknown"
+    assert hass.states.get("sensor.stue_next_change_time").state != "unknown"
 
     if switch_off:
         await hass.services.async_call(
@@ -1048,7 +1237,7 @@ async def test_next_change_hides_the_vacation_return_while_heating_is_off(
             blocking=True,
         )
     assert hass.states.get("climate.stue").attributes["mode"] == "off"
-    change = hass.states.get("sensor.stue_next_change")
+    change = hass.states.get("sensor.stue_next_change_time")
     assert change.state == "unknown"
     assert change.attributes["temperature"] is None
 

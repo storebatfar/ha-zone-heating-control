@@ -27,6 +27,7 @@ from homeassistant.util import dt as dt_util
 from . import ZoneHeatingConfigEntry
 from .const import DOMAIN, MAX_INTERVALS, MODE_ADVANCED, MODE_SIMPLE, PRESETS
 from .entity import ZoneEntity
+from .problem_text import problem_message
 from .system import SystemController
 from .target import Mode
 from .texts import async_texts
@@ -122,6 +123,7 @@ async def async_setup_entry(
                 ZoneActiveIntervalSensor(system, zone),
                 ZoneNextChangeSensor(system, zone),
                 ZoneScheduleText(system, zone),
+                ZoneStatusText(system, zone),
                 *(
                     ZoneConfigSensor(system, zone, value)
                     for value in CONFIG_VALUES
@@ -184,6 +186,7 @@ class ZoneActiveIntervalSensor(ZoneEntity, SensorEntity):
 
 class ZoneNextChangeSensor(ZoneEntity, SensorEntity):
     _attr_device_class = SensorDeviceClass.TIMESTAMP
+    _attr_entity_category = EntityCategory.DIAGNOSTIC
     _attr_translation_key = "next_change"
 
     def __init__(self, system: SystemController, zone: ZoneController) -> None:
@@ -279,3 +282,32 @@ class ZoneScheduleText(ZoneEntity, SensorEntity):
         number = f"{round(value, 1):g}"
         point = self._texts["schedule_decimal_point.message"]
         return f"{number.replace('.', point)} °C"
+
+
+STATE_MAX_LENGTH = 255
+
+
+class ZoneStatusText(ZoneEntity, SensorEntity):
+    _attr_translation_key = "status_text"
+
+    def __init__(self, system: SystemController, zone: ZoneController) -> None:
+        super().__init__(system, zone, "status_text")
+        self._texts: dict[str, str] = {}
+
+    async def async_added_to_hass(self) -> None:
+        self._texts = await async_texts(self.hass, "exceptions")
+        await super().async_added_to_hass()
+
+    def _message(self) -> str | None:
+        return problem_message(self.hass, self._texts, self.zone.problems)
+
+    @property
+    def native_value(self) -> str | None:
+        message = self._message()
+        if message is not None and len(message) > STATE_MAX_LENGTH:
+            return f"{message[: STATE_MAX_LENGTH - 1]}…"
+        return message
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        return {"message": self._message()}

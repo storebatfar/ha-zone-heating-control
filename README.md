@@ -643,28 +643,32 @@ Look at these, in this order:
    relays themselves, so it is the real answer. While it is on, its attribute `open_until`
    says when the pulse ends. In Advanced mode `next_opening` says when the next cycle
    starts.
-4. **Schedule** (Tidsplan) says in plain words when the temperature changes next and
-   what it changes to, for example `22:00 → 19 °C` or `Nothing scheduled`. See
-   [The Schedule text](#the-schedule-text).
-5. **Next change** (Næste skift) holds the same moment as a timestamp, for dashboards and
-   automations.
+4. **Next change** (Næste skift) says in plain words when the temperature changes next
+   and what it changes to, for example `22:00 → 19 °C` or `Nothing scheduled`. See
+   [The Next change text](#the-next-change-text). **Next change (time)** (Næste skift
+   (tidspunkt)) holds the same moment as a timestamp, for dashboards and automations. It
+   is a diagnostic sensor.
+5. **Status** says in a sentence what is wrong, or `No problems` (`Ingen problemer`).
+   See [What the problem sensor says](#what-the-problem-sensor-says).
 
 If the room is cold and nothing opens, check that [test mode](#test-mode) is off, then
-look at the problem sensor. Its `message` says what is wrong in a sentence. See
-[What the problem sensor says](#what-the-problem-sensor-says).
+look at **Status**. It says what is wrong in a sentence.
 
 ## Where to see what it's doing
 
-Each zone is a device. Its entities:
+Each zone is a device. Its entities. The entity IDs below are the ones a new install
+gets. An install that already had the sensors keeps the IDs it had (see
+[Upgrading from 2026.12.5](#upgrading-from-2026125)).
 
 | Entity | What it shows |
 |---|---|
 | `climate.<zone>` | Heat or off, the temperature it is aiming for now, and the current temperature. |
 | `sensor.<zone>_share` | How much of the cycle the valve is open, in percent. In Simple mode 100 % (open) or 0 % (closed). |
 | `sensor.<zone>_active_interval` | What decides the temperature now: Normal, Interval 1–3, Temporary, Pre-heat, Vacation, Off or Frost protection. |
-| `sensor.<zone>_schedule` | The next change as a short text, such as `22:00 → 19 °C` or `Nothing scheduled`. See [The Schedule text](#the-schedule-text). |
-| `sensor.<zone>_next_change` | When the temperature changes next, as a timestamp. Its `temperature` attribute is the temperature it changes to, and its `status` attribute says whether anything is scheduled. During a temporary change it shows when that ends. During vacation it shows when vacation ends, or is empty without a return date. Otherwise empty without intervals. |
+| `sensor.<zone>_next_change` | The next change as a short text, such as `22:00 → 19 °C` or `Nothing scheduled`. See [The Next change text](#the-next-change-text). |
+| `sensor.<zone>_next_change_time` | Diagnostic. When the temperature changes next, as a timestamp, for automations. Its `temperature` attribute is the temperature it changes to, and its `status` attribute says whether anything is scheduled. During a temporary change it shows when that ends. During vacation it shows when vacation ends, or is empty without a return date. Otherwise empty without intervals. |
 | `binary_sensor.<zone>_loop_open` | On while the zone's relays are open, off when they are closed. See below. |
+| `sensor.<zone>_status` | What is wrong, in a sentence, or `No problems`. See [What the problem sensor says](#what-the-problem-sensor-says). |
 | `binary_sensor.<zone>_problem` | On when something is wrong. Attributes `reasons`, `relays` and `message`. See [What the problem sensor says](#what-the-problem-sensor-says). |
 
 The climate entity's attributes:
@@ -691,10 +695,10 @@ The Loop open sensor:
   `closed` or `unavailable`) and `test_mode`.
 - It updates when a relay changes state and when the zone changes.
 
-### The Schedule text
+### The Next change text
 
-**Schedule** (Tidsplan) is a short text in the language of your Home Assistant. It uses
-the same moment as **Next change**, local time, 24-hour clock:
+**Next change** (Næste skift) is a short text in the language of your Home Assistant.
+It uses the same moment as **Next change (time)**, local time, 24-hour clock:
 
 | When the next change is | English | Danish |
 |---|---|---|
@@ -712,8 +716,9 @@ the same moment as **Next change**, local time, 24-hour clock:
 - It changes at midnight too, so `tomorrow` becomes today without waiting for anything
   else. For any other language than English and Danish it shows English.
 
-The **Next change** timestamp is unchanged. It has a `status` attribute that tells you
-why it is empty:
+**Next change (time)** (Næste skift (tidspunkt)) is the same moment as a timestamp. It is
+a diagnostic sensor, so it sits under **Diagnostic** on the zone's device page. It has a
+`status` attribute that tells you why it is empty:
 
 | `status` | Meaning |
 |---|---|
@@ -763,6 +768,11 @@ device page.
   Other languages than English and Danish get English. The sentences name the relays by
   their friendly name, or by their entity ID if they have none. If you rename a relay, the
   new name shows up the next time the problem changes.
+
+**Status** (`sensor.<zone>_status`) shows the same sentence as its state, so you can read
+it on the zone's device page without opening any attributes. It changes whenever the
+problem sensor does. Home Assistant limits a state to 255 characters, so a longer text is
+cut to 254 characters and `…`. The full text is always in its `message` attribute.
 
 | `reasons` | Message (English) | What it means | What to do |
 |---|---|---|---|
@@ -851,6 +861,25 @@ The integration raises these in **Settings > System > Repairs**:
 - In test mode nothing is closed and the pump is not touched, because the
   integration was not switching them.
 
+## Upgrading from 2026.12.5
+
+Nothing is converted and there is nothing you must do. What changes:
+
+- **Next change (Næste skift) is now the readable text.** It is the sensor that was called
+  **Schedule** (Tidsplan). See [The Next change text](#the-next-change-text).
+- **The timestamp is now called Next change (time)** (Næste skift (tidspunkt)) and is a
+  diagnostic sensor, so it moved to **Diagnostic** on the zone's device page. It still
+  has the `temperature` and `status` attributes. Use it in automations as before.
+- **Existing entity IDs stay the same.** Only the names and the grouping change, so
+  dashboards and automations keep working. A new install gets IDs from the new names, for
+  example `sensor.<zone>_next_change` for the text and `sensor.<zone>_next_change_time`
+  for the timestamp. An install that had the old names keeps for example
+  `sensor.<zone>_schedule` for the text and `sensor.<zone>_next_change` for the
+  timestamp, so check which one a card or template points to.
+- **New sensor: Status** for every room. It shows what the problem sensor says, in a
+  sentence, or `No problems`. See
+  [What the problem sensor says](#what-the-problem-sensor-says).
+
 ## Upgrading from 2026.12.4
 
 Nothing is converted and there is nothing you must do. What changes:
@@ -863,7 +892,8 @@ Nothing is converted and there is nothing you must do. What changes:
   creates the new set and removes the old one. See
   [The diagnostic sensors](#the-diagnostic-sensors).
 - **New sensor: Schedule** (Tidsplan) for every room. It says when the temperature
-  changes next in plain words. See [The Schedule text](#the-schedule-text).
+  changes next in plain words. It is now called Next change. See
+  [The Next change text](#the-next-change-text).
 - **Next change has a new `status` attribute**, which says why it is empty.
 - **The problem sensor has a new `message` attribute** with one plain sentence for each
   problem. See [What the problem sensor says](#what-the-problem-sensor-says).

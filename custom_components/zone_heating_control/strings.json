@@ -456,7 +456,7 @@
         }
       },
       "next_change": {
-        "name": "Next change",
+        "name": "Next change (time)",
         "state_attributes": {
           "status": {
             "name": "Status",
@@ -469,7 +469,10 @@
         }
       },
       "schedule_text": {
-        "name": "Schedule"
+        "name": "Next change"
+      },
+      "status_text": {
+        "name": "Status"
       }
     },
     "switch": {
