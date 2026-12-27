@@ -13,7 +13,8 @@ class Mode(StrEnum):
     OFF = "off"
     FROST = "frost"
     VACATION = "vacation"
-    SETBACK = "setback"
+    HOLD = "hold"
+    INTERVAL = "interval"
     PREHEAT = "preheat"
     NORMAL = "normal"
 
@@ -30,9 +31,9 @@ class TargetInputs:
     vacation_on: bool
     vacation_target: float
     vacation_return: datetime | None
-    schedule_on: bool | None
-    schedule_next_event: datetime | None
-    setback_degrees: float
+    interval_temp: float | None
+    hold_temp: float | None
+    upcoming: tuple[datetime, float] | None
     preheat: timedelta
 
 
@@ -58,14 +59,17 @@ def _inactive_zone(i: TargetInputs) -> TargetResult:
 
 
 def _scheduled_target(i: TargetInputs) -> TargetResult:
-    if i.schedule_on is True:
-        if (
-            i.schedule_next_event is not None
-            and i.schedule_next_event - i.now <= i.preheat
-        ):
-            return TargetResult(i.zone_target, Mode.PREHEAT, False)
-        return TargetResult(i.zone_target - i.setback_degrees, Mode.SETBACK, False)
-    return TargetResult(i.zone_target, Mode.NORMAL, False)
+    if i.hold_temp is not None:
+        return TargetResult(i.hold_temp, Mode.HOLD, False)
+    if i.interval_temp is not None:
+        current, mode = i.interval_temp, Mode.INTERVAL
+    else:
+        current, mode = i.zone_target, Mode.NORMAL
+    if i.upcoming is not None:
+        at, temp = i.upcoming
+        if temp > current and at - i.now <= i.preheat:
+            return TargetResult(temp, Mode.PREHEAT, False)
+    return TargetResult(current, mode, False)
 
 
 def effective_target(i: TargetInputs) -> TargetResult:

@@ -74,7 +74,6 @@ class ZoneClimate(ZoneEntity, ClimateEntity):
             "effective_target": result.target,
             "share": round(self.zone.share, 1),
             "mode": result.mode.value,
-            "setback_active": result.mode is Mode.SETBACK,
             "preheating": result.mode is Mode.PREHEAT,
         }
 

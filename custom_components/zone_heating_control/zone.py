@@ -256,9 +256,9 @@ class ZoneController:
                 zone_target=self.runtime.target,
                 current_temp=temp,
                 frost_latched=self._frost_latched,
-                schedule_on=None,
-                schedule_next_event=None,
-                setback_degrees=0.0,
+                interval_temp=None,
+                hold_temp=None,
+                upcoming=None,
                 preheat=self._config.preheat,
                 **self._host.target_inputs_base(),
             )

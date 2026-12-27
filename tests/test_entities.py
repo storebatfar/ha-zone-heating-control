@@ -71,7 +71,7 @@ async def test_climate_reports_target_share_and_action(hass, make_system):
     assert state.attributes["effective_target"] == 21.0
     assert state.attributes["share"] == 40.0
     assert state.attributes["mode"] == "normal"
-    assert state.attributes["setback_active"] is False
+    assert "setback_active" not in state.attributes
     assert state.attributes["preheating"] is False
     assert hass.states.get("sensor.stue_share").state == "40.0"
     assert hass.states.get("sensor.stue_share").attributes["unit_of_measurement"] == "%"
