@@ -241,6 +241,57 @@
     "sensor": {
       "share": {
         "name": "Share"
+      },
+      "control_mode": {
+        "name": "Control mode",
+        "state": {
+          "simple": "Simple (on/off)",
+          "advanced": "Advanced (pulsing)"
+        }
+      },
+      "heating_type": {
+        "name": "Heating type",
+        "state": {
+          "floor_concrete": "Floor heating in concrete (slow)",
+          "floor_light": "Floor heating, light build-up (wood or battens)",
+          "radiator": "Radiators",
+          "electric": "Electric heating"
+        }
+      },
+      "cycle_length": {
+        "name": "Cycle length"
+      },
+      "min_pulse": {
+        "name": "Minimum pulse"
+      },
+      "preheat_lead": {
+        "name": "Pre-heat lead"
+      },
+      "hysteresis": {
+        "name": "Hysteresis"
+      },
+      "min_on_time": {
+        "name": "Minimum on time"
+      },
+      "min_off_time": {
+        "name": "Minimum off time"
+      },
+      "active_interval": {
+        "name": "Active interval",
+        "state": {
+          "normal": "Normal",
+          "interval_1": "Interval 1",
+          "interval_2": "Interval 2",
+          "interval_3": "Interval 3",
+          "hold": "Hold",
+          "vacation": "Vacation",
+          "preheat": "Pre-heat",
+          "off": "Off",
+          "frost": "Frost protection"
+        }
+      },
+      "next_change": {
+        "name": "Next change"
       }
     },
     "switch": {

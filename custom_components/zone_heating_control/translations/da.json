@@ -241,6 +241,57 @@
     "sensor": {
       "share": {
         "name": "Andel"
+      },
+      "control_mode": {
+        "name": "Styringstype",
+        "state": {
+          "simple": "Enkel (tænd/sluk)",
+          "advanced": "Avanceret (pulsering)"
+        }
+      },
+      "heating_type": {
+        "name": "Varmetype",
+        "state": {
+          "floor_concrete": "Gulvvarme i beton (langsom)",
+          "floor_light": "Gulvvarme, let opbygning (træ eller strøer)",
+          "radiator": "Radiatorer",
+          "electric": "Elvarme"
+        }
+      },
+      "cycle_length": {
+        "name": "Cykluslængde"
+      },
+      "min_pulse": {
+        "name": "Mindste puls"
+      },
+      "preheat_lead": {
+        "name": "Forvarmning"
+      },
+      "hysteresis": {
+        "name": "Hysterese"
+      },
+      "min_on_time": {
+        "name": "Mindste tid tændt"
+      },
+      "min_off_time": {
+        "name": "Mindste tid slukket"
+      },
+      "active_interval": {
+        "name": "Aktivt interval",
+        "state": {
+          "normal": "Normal",
+          "interval_1": "Interval 1",
+          "interval_2": "Interval 2",
+          "interval_3": "Interval 3",
+          "hold": "Midlertidig",
+          "vacation": "Ferie",
+          "preheat": "Forvarmer",
+          "off": "Slukket",
+          "frost": "Frostsikring"
+        }
+      },
+      "next_change": {
+        "name": "Næste skift"
       }
     },
     "switch": {

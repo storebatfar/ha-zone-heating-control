@@ -61,7 +61,8 @@ class ZoneClimate(ZoneEntity, ClimateEntity):
 
     @property
     def target_temperature(self) -> float:
-        return self.zone.runtime.target
+        target = self.zone.result.target
+        return self.zone.runtime.target if target is None else target
 
     @property
     def current_temperature(self) -> float | None:
@@ -71,9 +72,13 @@ class ZoneClimate(ZoneEntity, ClimateEntity):
     def extra_state_attributes(self) -> dict[str, Any]:
         result = self.zone.result
         return {
+            "normal_target": self.zone.runtime.target,
             "effective_target": result.target,
-            "share": round(self.zone.share, 1),
             "mode": result.mode.value,
+            "active_interval": self.zone.active_interval,
+            "hold_until": self.zone.hold_until,
+            "share": round(self.zone.share, 1),
+            "control_mode": self.zone.config.mode,
             "preheating": result.mode is Mode.PREHEAT,
         }
 

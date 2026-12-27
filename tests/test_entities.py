@@ -2,11 +2,14 @@
 
 from __future__ import annotations
 
-from datetime import timedelta
+from datetime import datetime, timedelta
+from zoneinfo import ZoneInfo
 
+from homeassistant.const import EntityCategory
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
 from homeassistant.util import dt as dt_util
+from pytest_homeassistant_custom_component.common import async_fire_time_changed
 
 from custom_components.zone_heating_control.const import DOMAIN
 
@@ -142,3 +145,271 @@ async def test_vacation_entities_drive_the_system(hass, make_system):
     assert hass.states.get("switch.gulvvarme_vacation").state == "on"
     assert hass.states.get("climate.stue").attributes["mode"] == "vacation"
     assert hass.states.get("climate.stue").attributes["effective_target"] == 14.5
+
+
+CPH = ZoneInfo("Europe/Copenhagen")
+EVENINGS = [
+    {
+        "start": "16:00",
+        "end": "05:00",
+        "temperature": 22.0,
+        "days": [0, 1, 2, 3, 4, 5, 6],
+    }
+]
+
+
+async def setup_scheduled(make_system, hass, freezer, at, **extra):
+    await hass.config.async_set_time_zone("Europe/Copenhagen")
+    freezer.move_to(at)
+    add_shelly_switch(hass, "switch.stue", MAC, 0)
+    set_temp(hass, "sensor.stue", 20.0)
+    return await make_system(
+        [zone_data(subentry_id="stue", heating_type="radiator", **extra)]
+    )
+
+
+async def test_card_shows_interval_temperature(hass, make_system, freezer):
+    await setup_scheduled(
+        make_system,
+        hass,
+        freezer,
+        datetime(2027, 1, 4, 17, 0, tzinfo=CPH),
+        intervals=EVENINGS,
+    )
+    state = hass.states.get("climate.stue")
+    assert state.attributes["temperature"] == 22.0
+    assert state.attributes["normal_target"] == 21.0
+    assert state.attributes["effective_target"] == 22.0
+    assert state.attributes["mode"] == "interval"
+    assert state.attributes["active_interval"] == 1
+    assert state.attributes["hold_until"] is None
+    assert state.attributes["control_mode"] == "advanced"
+
+    await hass.services.async_call(
+        "climate",
+        "set_temperature",
+        {"entity_id": "climate.stue", "temperature": 22.5},
+        blocking=True,
+    )
+    state = hass.states.get("climate.stue")
+    assert state.attributes["temperature"] == 22.5
+    assert state.attributes["normal_target"] == 21.0
+    assert state.attributes["mode"] == "hold"
+    assert state.attributes["hold_until"] == datetime(2027, 1, 5, 5, 0, tzinfo=CPH)
+
+
+async def test_card_shows_normal_outside_intervals(hass, make_system, freezer):
+    await setup_scheduled(
+        make_system,
+        hass,
+        freezer,
+        datetime(2027, 1, 4, 10, 0, tzinfo=CPH),
+        intervals=EVENINGS,
+        control_mode="simple",
+    )
+    state = hass.states.get("climate.stue")
+    assert state.attributes["temperature"] == 21.0
+    assert state.attributes["effective_target"] == 21.0
+    assert state.attributes["mode"] == "normal"
+    assert state.attributes["active_interval"] is None
+    assert state.attributes["control_mode"] == "simple"
+
+    await hass.services.async_call(
+        "climate",
+        "set_temperature",
+        {"entity_id": "climate.stue", "temperature": 19.5},
+        blocking=True,
+    )
+    state = hass.states.get("climate.stue")
+    assert state.attributes["temperature"] == 19.5
+    assert state.attributes["normal_target"] == 19.5
+
+
+async def test_card_shows_normal_temperature_when_zone_is_off(
+    hass, make_system, freezer
+):
+    await setup_scheduled(
+        make_system, hass, freezer, datetime(2027, 1, 4, 10, 0, tzinfo=CPH)
+    )
+    await hass.services.async_call(
+        "climate",
+        "set_hvac_mode",
+        {"entity_id": "climate.stue", "hvac_mode": "off"},
+        blocking=True,
+    )
+    state = hass.states.get("climate.stue")
+    assert state.attributes["effective_target"] is None
+    assert state.attributes["temperature"] == 21.0
+    assert state.attributes["normal_target"] == 21.0
+
+
+async def test_diagnostic_sensors_show_effective_values(hass, make_system, freezer):
+    await setup_scheduled(
+        make_system, hass, freezer, datetime(2027, 1, 4, 10, 0, tzinfo=CPH)
+    )
+    expected = {
+        "sensor.stue_control_mode": "advanced",
+        "sensor.stue_heating_type": "radiator",
+        "sensor.stue_cycle_length": "15.0",
+        "sensor.stue_minimum_pulse": "3.0",
+        "sensor.stue_pre_heat_lead": "20.0",
+    }
+    entities = er.async_get(hass)
+    for entity_id, value in expected.items():
+        assert hass.states.get(entity_id).state == value, entity_id
+        entry = entities.async_get(entity_id)
+        assert entry.entity_category is EntityCategory.DIAGNOSTIC, entity_id
+    cycle = hass.states.get("sensor.stue_cycle_length")
+    assert cycle.attributes["unit_of_measurement"] == "min"
+
+    for entity_id in ("sensor.stue_active_interval", "sensor.stue_next_change"):
+        assert entities.async_get(entity_id).entity_category is None
+
+
+async def test_diagnostic_sensors_use_stored_values_over_presets(
+    hass, make_system, freezer
+):
+    await setup_scheduled(
+        make_system,
+        hass,
+        freezer,
+        datetime(2027, 1, 4, 10, 0, tzinfo=CPH),
+        cycle_minutes=25,
+        min_pulse_minutes=2,
+        preheat_minutes=45,
+        control_mode="simple",
+        hysteresis=0.4,
+        min_on_minutes=6,
+        min_off_minutes=7,
+    )
+    assert hass.states.get("sensor.stue_control_mode").state == "simple"
+    assert hass.states.get("sensor.stue_cycle_length").state == "25.0"
+    assert hass.states.get("sensor.stue_minimum_pulse").state == "2.0"
+    assert hass.states.get("sensor.stue_pre_heat_lead").state == "45.0"
+    assert hass.states.get("sensor.stue_hysteresis").state == "0.4"
+    assert hass.states.get("sensor.stue_minimum_on_time").state == "6.0"
+    assert hass.states.get("sensor.stue_minimum_off_time").state == "7.0"
+
+
+async def test_simple_only_diagnostics_unavailable_in_advanced(
+    hass, make_system, freezer
+):
+    await setup_scheduled(
+        make_system, hass, freezer, datetime(2027, 1, 4, 10, 0, tzinfo=CPH)
+    )
+    entities = er.async_get(hass)
+    for entity_id in (
+        "sensor.stue_hysteresis",
+        "sensor.stue_minimum_on_time",
+        "sensor.stue_minimum_off_time",
+    ):
+        assert hass.states.get(entity_id).state == "unavailable", entity_id
+        entry = entities.async_get(entity_id)
+        assert entry.entity_category is EntityCategory.DIAGNOSTIC, entity_id
+
+
+async def test_simple_diagnostics_show_preset_values(hass, make_system, freezer):
+    await setup_scheduled(
+        make_system,
+        hass,
+        freezer,
+        datetime(2027, 1, 4, 10, 0, tzinfo=CPH),
+        control_mode="simple",
+    )
+    hysteresis = hass.states.get("sensor.stue_hysteresis")
+    assert hysteresis.state == "0.5"
+    assert hysteresis.attributes["unit_of_measurement"] == "°C"
+    assert hass.states.get("sensor.stue_minimum_on_time").state == "3.0"
+    assert hass.states.get("sensor.stue_minimum_off_time").state == "3.0"
+
+
+async def test_active_interval_and_next_change_sensors(hass, make_system, freezer):
+    await setup_scheduled(
+        make_system,
+        hass,
+        freezer,
+        datetime(2027, 1, 4, 10, 0, tzinfo=CPH),
+        intervals=EVENINGS,
+    )
+    active = hass.states.get("sensor.stue_active_interval")
+    assert active.state == "normal"
+    assert active.attributes["options"] == [
+        "normal",
+        "interval_1",
+        "interval_2",
+        "interval_3",
+        "hold",
+        "vacation",
+        "preheat",
+        "off",
+        "frost",
+    ]
+    change = hass.states.get("sensor.stue_next_change")
+    assert change.attributes["device_class"] == "timestamp"
+    assert dt_util.parse_datetime(change.state) == datetime(
+        2027, 1, 4, 16, 0, tzinfo=CPH
+    )
+    assert change.attributes["temperature"] == 22.0
+
+    freezer.move_to(datetime(2027, 1, 4, 15, 45, tzinfo=CPH))
+    async_fire_time_changed(hass)
+    await hass.async_block_till_done()
+    assert hass.states.get("sensor.stue_active_interval").state == "preheat"
+
+    freezer.move_to(datetime(2027, 1, 4, 16, 0, tzinfo=CPH))
+    async_fire_time_changed(hass)
+    await hass.async_block_till_done()
+    assert hass.states.get("sensor.stue_active_interval").state == "interval_1"
+    change = hass.states.get("sensor.stue_next_change")
+    assert dt_util.parse_datetime(change.state) == datetime(
+        2027, 1, 5, 5, 0, tzinfo=CPH
+    )
+    assert change.attributes["temperature"] == 21.0
+
+    await hass.services.async_call(
+        "climate",
+        "set_temperature",
+        {"entity_id": "climate.stue", "temperature": 23.0},
+        blocking=True,
+    )
+    assert hass.states.get("sensor.stue_active_interval").state == "hold"
+
+    await hass.services.async_call(
+        "climate",
+        "set_hvac_mode",
+        {"entity_id": "climate.stue", "hvac_mode": "off"},
+        blocking=True,
+    )
+    assert hass.states.get("sensor.stue_active_interval").state == "off"
+
+
+async def test_active_interval_sensor_reports_vacation(hass, make_system, freezer):
+    await setup_scheduled(
+        make_system,
+        hass,
+        freezer,
+        datetime(2027, 1, 4, 10, 0, tzinfo=CPH),
+        intervals=EVENINGS,
+    )
+    await hass.services.async_call(
+        "datetime",
+        "set_value",
+        {
+            "entity_id": "datetime.gulvvarme_vacation_ends",
+            "datetime": datetime(2027, 1, 9, 12, 0, tzinfo=CPH),
+        },
+        blocking=True,
+    )
+    await hass.services.async_call(
+        "switch", "turn_on", {"entity_id": "switch.gulvvarme_vacation"}, blocking=True
+    )
+    assert hass.states.get("sensor.stue_active_interval").state == "vacation"
+
+
+async def test_next_change_is_empty_without_intervals(hass, make_system, freezer):
+    await setup_scheduled(
+        make_system, hass, freezer, datetime(2027, 1, 4, 10, 0, tzinfo=CPH)
+    )
+    change = hass.states.get("sensor.stue_next_change")
+    assert change.state == "unknown"
+    assert change.attributes["temperature"] is None

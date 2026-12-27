@@ -221,10 +221,59 @@ async def test_boundary_timer_fires_at_preheat_start(hass, freezer):
 
 
 async def test_stop_cancels_boundary_timer(hass, freezer):
-    zone, relay, _ = await make_bedroom(
+    zone, _, _ = await make_bedroom(
         hass, freezer, local(2027, 1, 4, 15, 45), temp=21.0, cycle_s=7200
     )
     await zone.async_stop()
+    recalculations = []
+
+    async def spy(only_if_running: bool = False) -> None:
+        recalculations.append(only_if_running)
+
+    zone.async_recalculate = spy
     await advance(hass, freezer, 15 * 60)
-    assert zone.result.mode is Mode.NORMAL
-    assert relay.calls == [("close",)]
+    assert recalculations == []
+
+
+async def test_card_change_during_vacation_return_preheat_changes_normal(
+    hass, freezer
+):
+    freezer.move_to(local(2027, 1, 4, 10, 30))
+    zone, _, host = await make_bedroom(
+        hass, freezer, local(2027, 1, 4, 10, 30), preheat_min=120
+    )
+    host.base |= {
+        "vacation_on": True,
+        "vacation_return": dt_util.as_utc(local(2027, 1, 4, 12, 0)),
+    }
+    await zone.async_recalculate()
+    assert zone.result.mode is Mode.PREHEAT
+
+    await zone.async_set_target(21.5)
+    assert zone.runtime.target == 21.5
+    assert zone.runtime.hold_temp is None and zone.hold_until is None
+    assert (zone.result.target, zone.result.mode) == (21.5, Mode.PREHEAT)
+
+
+async def test_card_change_during_preheat_back_to_higher_normal_changes_normal(
+    hass, freezer
+):
+    night = [{"start": "22:00", "end": "06:00", "temperature": 18.0, "days": ALL_DAYS}]
+    freezer.move_to(local(2027, 1, 5, 5, 0))
+    set_temp(hass, "sensor.t", 20.0)
+    config = replace(
+        make_config(),
+        intervals=parse_intervals(night),
+        preheat=timedelta(minutes=120),
+    )
+    zone = ZoneController(
+        hass, FakeHost(), config, ZoneRuntime(target=21.0), [FakeRelay(hass)]
+    )
+    await zone.async_start()
+    await hass.async_block_till_done()
+    assert (zone.result.target, zone.result.mode) == (21.0, Mode.PREHEAT)
+
+    await zone.async_set_target(21.5)
+    assert zone.runtime.target == 21.5
+    assert zone.runtime.hold_temp is None and zone.hold_until is None
+    assert (zone.result.target, zone.result.mode) == (21.5, Mode.PREHEAT)
