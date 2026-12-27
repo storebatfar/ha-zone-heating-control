@@ -5,6 +5,7 @@ from __future__ import annotations
 from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
 
+import pytest
 from homeassistant.const import EntityCategory
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
@@ -561,3 +562,45 @@ async def test_next_change_during_vacation_is_the_return(hass, make_system, free
         2027, 1, 9, 17, 0, tzinfo=CPH
     )
     assert change.attributes["temperature"] == 22.0
+
+
+@pytest.mark.parametrize("switch_off", ["switch.gulvvarme_heating_season", None])
+async def test_next_change_hides_the_vacation_return_while_heating_is_off(
+    hass, make_system, freezer, switch_off
+):
+    await setup_scheduled(
+        make_system,
+        hass,
+        freezer,
+        datetime(2027, 1, 4, 10, 0, tzinfo=CPH),
+        intervals=EVENINGS,
+    )
+    await hass.services.async_call(
+        "datetime",
+        "set_value",
+        {
+            "entity_id": "datetime.gulvvarme_vacation_ends",
+            "datetime": datetime(2027, 1, 9, 17, 0, tzinfo=CPH),
+        },
+        blocking=True,
+    )
+    await hass.services.async_call(
+        "switch", "turn_on", {"entity_id": "switch.gulvvarme_vacation"}, blocking=True
+    )
+    assert hass.states.get("sensor.stue_next_change").state != "unknown"
+
+    if switch_off:
+        await hass.services.async_call(
+            "switch", "turn_off", {"entity_id": switch_off}, blocking=True
+        )
+    else:
+        await hass.services.async_call(
+            "climate",
+            "set_hvac_mode",
+            {"entity_id": "climate.stue", "hvac_mode": "off"},
+            blocking=True,
+        )
+    assert hass.states.get("climate.stue").attributes["mode"] == "off"
+    change = hass.states.get("sensor.stue_next_change")
+    assert change.state == "unknown"
+    assert change.attributes["temperature"] is None

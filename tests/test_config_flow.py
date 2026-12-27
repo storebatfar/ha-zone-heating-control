@@ -462,8 +462,9 @@ async def test_options_flow_electric_with_a_water_zone_asks_for_valves_and_pump(
     assert entry.options[CONF_PUMP] == "switch.pump"
 
 
-async def test_water_zone_under_electric_system_stores_a_valve_type(hass):
-    entry = make_entry(hass, [], system_heating_type="electric", actuator_type=None)
+async def test_water_zone_under_electric_system_gets_the_stored_valve_type(hass):
+    entry = make_entry(hass, [], system_heating_type="electric")
+    stored = dict(entry.data)
     with patch(
         "custom_components.zone_heating_control.async_setup_entry", return_value=True
     ):
@@ -472,6 +473,7 @@ async def test_water_zone_under_electric_system_stores_a_valve_type(hass):
             hass, result["flow_id"], heating_type="radiator"
         )
     assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert dict(entry.data) == stored
     assert entry.data[CONF_ACTUATOR] == "nc"
     assert SystemSettings.from_entry(entry).actuator == "nc"
 

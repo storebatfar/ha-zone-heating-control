@@ -577,7 +577,6 @@ class ZoneSubentryFlow(ConfigSubentryFlow):
             )
             if not errors:
                 data = {**self._zone, CONF_INTERVALS: stored}
-                self._ensure_valve_type(data)
                 if self._subentry is None:
                     return self.async_create_entry(title=data[CONF_NAME], data=data)
                 return self.async_update_and_abort(
@@ -597,14 +596,6 @@ class ZoneSubentryFlow(ConfigSubentryFlow):
             data_schema=_schedule_schema(sections, errors),
             errors=errors,
             description_placeholders=placeholders or None,
-        )
-
-    def _ensure_valve_type(self, zone: Mapping[str, Any]) -> None:
-        entry = self._get_entry()
-        if not _hydronic(zone) or {**entry.data, **entry.options}.get(CONF_ACTUATOR):
-            return
-        self.hass.config_entries.async_update_entry(
-            entry, data={**entry.data, CONF_ACTUATOR: ACTUATOR_NC}
         )
 
 

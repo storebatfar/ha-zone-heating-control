@@ -6,6 +6,8 @@ import json
 import re
 from pathlib import Path
 
+import pytest
+
 PACKAGE = Path(__file__).parent.parent / "custom_components" / "zone_heating_control"
 PLACEHOLDER = re.compile(r"\{(\w+)\}")
 
@@ -150,4 +152,22 @@ def test_translation_files_only_use_keys_hassfest_allows():
         for key, exception in texts.get("exceptions", {}).items():
             assert set(exception) == {"message"}, (path.name, key)
         for key, issue in texts["issues"].items():
-            assert set(issue) <= {"title", "description", "fix_flow"}, (path.name, key)
+            _check_issue(issue, f"{path.name}:issues.{key}")
+
+
+def _check_issue(issue: dict, where: str) -> None:
+    assert set(issue) <= {"title", "description", "fix_flow"}, where
+    assert "title" in issue, where
+    assert not ("description" in issue and "fix_flow" in issue), where
+
+
+def test_issue_guard_rejects_what_hassfest_rejects():
+    _check_issue({"title": "t", "description": "d"}, "plain")
+    _check_issue({"title": "t", "fix_flow": {}}, "fixable")
+    for bad in (
+        {"description": "d"},
+        {"title": "t", "description": "d", "fix_flow": {}},
+        {"title": "t", "extra": "x"},
+    ):
+        with pytest.raises(AssertionError):
+            _check_issue(bad, "bad")
