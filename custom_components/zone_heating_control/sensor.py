@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import Any
 
 from homeassistant.components.sensor import (
@@ -21,12 +21,15 @@ from homeassistant.const import (
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
+from homeassistant.helpers.event import async_track_time_change
+from homeassistant.util import dt as dt_util
 
 from . import ZoneHeatingConfigEntry
 from .const import DOMAIN, MAX_INTERVALS, MODE_ADVANCED, MODE_SIMPLE, PRESETS
 from .entity import ZoneEntity
 from .system import SystemController
 from .target import Mode
+from .texts import async_texts
 from .zone import ZoneController
 
 ACTIVE_INTERVAL_OPTIONS = [
@@ -118,6 +121,7 @@ async def async_setup_entry(
                 ZoneShareSensor(system, zone),
                 ZoneActiveIntervalSensor(system, zone),
                 ZoneNextChangeSensor(system, zone),
+                ZoneScheduleText(system, zone),
                 *(
                     ZoneConfigSensor(system, zone, value)
                     for value in CONFIG_VALUES
@@ -193,4 +197,60 @@ class ZoneNextChangeSensor(ZoneEntity, SensorEntity):
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
         change = self.zone.shown_change
-        return {"temperature": change[1] if change else None}
+        return {
+            "temperature": change[1] if change else None,
+            "status": self.zone.change_status,
+        }
+
+
+WEEKDAY_KEYS = ("mon", "tue", "wed", "thu", "fri", "sat", "sun")
+
+
+class ZoneScheduleText(ZoneEntity, SensorEntity):
+    _attr_translation_key = "schedule_text"
+
+    def __init__(self, system: SystemController, zone: ZoneController) -> None:
+        super().__init__(system, zone, "schedule_text")
+        self._texts: dict[str, str] = {}
+
+    async def async_added_to_hass(self) -> None:
+        await super().async_added_to_hass()
+        self._texts = await async_texts(self.hass, "exceptions")
+        self.async_on_remove(
+            async_track_time_change(
+                self.hass, self._midnight, hour=0, minute=0, second=0
+            )
+        )
+
+    async def _midnight(self, _now: datetime) -> None:
+        self._texts = await async_texts(self.hass, "exceptions")
+        self.async_write_ha_state()
+
+    @property
+    def native_value(self) -> str:
+        if self.zone.change_status == "off":
+            return self._texts["schedule_off.message"]
+        change = self.zone.shown_change
+        if change is None:
+            return self._texts["schedule_none.message"]
+        at = dt_util.as_local(change[0])
+        today = dt_util.now().date()
+        values = {
+            "time": at.strftime("%H:%M"),
+            "temperature": self._temperature(change[1]),
+        }
+        if at.date() == today:
+            key = "schedule_today"
+        elif at.date() == today + timedelta(days=1):
+            key = "schedule_tomorrow"
+        else:
+            key = "schedule_weekday"
+            values["weekday"] = self._texts[
+                f"weekday_short_{WEEKDAY_KEYS[at.weekday()]}.message"
+            ]
+        return self._texts[f"{key}.message"].format(**values)
+
+    def _temperature(self, value: float) -> str:
+        number = f"{round(value, 1):g}"
+        point = self._texts["schedule_decimal_point.message"]
+        return f"{number.replace('.', point)} °C"

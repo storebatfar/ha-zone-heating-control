@@ -456,7 +456,20 @@
         }
       },
       "next_change": {
-        "name": "Next change"
+        "name": "Next change",
+        "state_attributes": {
+          "status": {
+            "name": "Status",
+            "state": {
+              "scheduled": "Scheduled",
+              "nothing_scheduled": "Nothing scheduled",
+              "off": "Off"
+            }
+          }
+        }
+      },
+      "schedule_text": {
+        "name": "Schedule"
       }
     },
     "switch": {
@@ -486,6 +499,45 @@
     },
     "advice_mix": {
       "message": "With a mix of heating types, Advanced is the safe choice for floor heating. For rooms with radiators or electric heating you can choose Simple on that zone."
+    },
+    "schedule_today": {
+      "message": "{time} → {temperature}"
+    },
+    "schedule_tomorrow": {
+      "message": "tomorrow {time} → {temperature}"
+    },
+    "schedule_weekday": {
+      "message": "{weekday} {time} → {temperature}"
+    },
+    "schedule_none": {
+      "message": "Nothing scheduled"
+    },
+    "schedule_off": {
+      "message": "Off"
+    },
+    "schedule_decimal_point": {
+      "message": "."
+    },
+    "weekday_short_mon": {
+      "message": "Mon"
+    },
+    "weekday_short_tue": {
+      "message": "Tue"
+    },
+    "weekday_short_wed": {
+      "message": "Wed"
+    },
+    "weekday_short_thu": {
+      "message": "Thu"
+    },
+    "weekday_short_fri": {
+      "message": "Fri"
+    },
+    "weekday_short_sat": {
+      "message": "Sat"
+    },
+    "weekday_short_sun": {
+      "message": "Sun"
     }
   },
   "issues": {

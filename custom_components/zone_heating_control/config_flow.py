@@ -18,7 +18,6 @@ from homeassistant.config_entries import (
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.data_entry_flow import section
 from homeassistant.helpers import selector
-from homeassistant.helpers.translation import async_get_translations
 from homeassistant.util import dt as dt_util
 
 from .const import (
@@ -62,6 +61,7 @@ from .const import (
     ZONE_DEFAULTS,
 )
 from .schedule import Interval, overlap_day, parse_intervals, validate_intervals
+from .texts import async_texts
 
 CONF_HAS_PUMP = "has_pump"
 CONF_SHORTEST_ON_OFF = "shortest_on_off"
@@ -160,16 +160,6 @@ def _suggest(value: Any) -> dict[str, Any] | None:
     return None if value is None else {"suggested_value": value}
 
 
-async def _texts(hass: HomeAssistant, category: str) -> dict[str, str]:
-    found = await async_get_translations(hass, hass.config.language, category, [DOMAIN])
-    prefix = f"component.{DOMAIN}.{category}."
-    return {
-        key.removeprefix(prefix): value
-        for key, value in found.items()
-        if key.startswith(prefix)
-    }
-
-
 class _SystemSteps:
     """The system screens, shared by first setup and the options flow."""
 
@@ -230,7 +220,7 @@ class _SystemSteps:
             return await self.async_step_pump()
         # hassfest allows no free-text keys under config/options, so the
         # per-type advice lives under exceptions, the one free-text category.
-        texts = await _texts(self.hass, "exceptions")
+        texts = await async_texts(self.hass, "exceptions")
         heating_type = self._data[CONF_SYSTEM_HEATING_TYPE]
         advice = texts.get(f"advice_{heating_type}.message", "")
         schema = vol.Schema(
@@ -585,7 +575,7 @@ class ZoneSubentryFlow(ConfigSubentryFlow):
                     self._get_entry(), self._subentry, title=data[CONF_NAME], data=data
                 )
             if day is not None:
-                texts = await _texts(self.hass, "selector")
+                texts = await async_texts(self.hass, "selector")
                 placeholders["day"] = texts.get(
                     f"weekday.options.{WEEKDAYS[day]}", WEEKDAYS[day]
                 )

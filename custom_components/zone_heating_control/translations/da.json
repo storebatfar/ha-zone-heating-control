@@ -456,7 +456,20 @@
         }
       },
       "next_change": {
-        "name": "Næste skift"
+        "name": "Næste skift",
+        "state_attributes": {
+          "status": {
+            "name": "Status",
+            "state": {
+              "scheduled": "Planlagt",
+              "nothing_scheduled": "Intet planlagt",
+              "off": "Slukket"
+            }
+          }
+        }
+      },
+      "schedule_text": {
+        "name": "Tidsplan"
       }
     },
     "switch": {
@@ -486,6 +499,45 @@
     },
     "advice_mix": {
       "message": "Med en blanding af varmetyper er Avanceret det sikre valg til gulvvarme. I rum med radiatorer eller elvarme kan du vælge Simpel på zonen."
+    },
+    "schedule_today": {
+      "message": "kl. {time} → {temperature}"
+    },
+    "schedule_tomorrow": {
+      "message": "i morgen kl. {time} → {temperature}"
+    },
+    "schedule_weekday": {
+      "message": "{weekday} kl. {time} → {temperature}"
+    },
+    "schedule_none": {
+      "message": "Intet planlagt"
+    },
+    "schedule_off": {
+      "message": "Slukket"
+    },
+    "schedule_decimal_point": {
+      "message": ","
+    },
+    "weekday_short_mon": {
+      "message": "man."
+    },
+    "weekday_short_tue": {
+      "message": "tirs."
+    },
+    "weekday_short_wed": {
+      "message": "ons."
+    },
+    "weekday_short_thu": {
+      "message": "tors."
+    },
+    "weekday_short_fri": {
+      "message": "fre."
+    },
+    "weekday_short_sat": {
+      "message": "lør."
+    },
+    "weekday_short_sun": {
+      "message": "søn."
     }
   },
   "issues": {
