@@ -24,6 +24,43 @@ from .zone import ZoneController
 # change in those modes sets the normal temperature, so the card shows that.
 SCHEDULED_MODES = (Mode.HOLD, Mode.INTERVAL, Mode.PREHEAT)
 
+# Newer HA deprecates overriding target_temperature, current_temperature and
+# temperature_unit in favour of native_* ones; HA 2026.2 only knows the old names.
+NATIVE_TEMPERATURES = hasattr(ClimateEntity, "native_target_temperature")
+
+
+def temperature_api(*, native: bool) -> type:
+    if native:
+
+        class NativeTemperatureApi:
+            _attr_native_temperature_unit = UnitOfTemperature.CELSIUS
+
+            @property
+            def native_target_temperature(self) -> float:
+                return self.shown_target()
+
+            @property
+            def native_current_temperature(self) -> float | None:
+                return self.shown_current()
+
+        return NativeTemperatureApi
+
+    class LegacyTemperatureApi:
+        _attr_temperature_unit = UnitOfTemperature.CELSIUS
+
+        @property
+        def target_temperature(self) -> float:
+            return self.shown_target()
+
+        @property
+        def current_temperature(self) -> float | None:
+            return self.shown_current()
+
+    return LegacyTemperatureApi
+
+
+TemperatureApi = temperature_api(native=NATIVE_TEMPERATURES)
+
 
 async def async_setup_entry(
     hass: HomeAssistant,
@@ -35,10 +72,9 @@ async def async_setup_entry(
         async_add_entities([ZoneClimate(system, zone)], config_subentry_id=subentry_id)
 
 
-class ZoneClimate(ZoneEntity, ClimateEntity):
+class ZoneClimate(ZoneEntity, TemperatureApi, ClimateEntity):
     _attr_name = None
     _attr_hvac_modes: ClassVar[list[HVACMode]] = [HVACMode.HEAT, HVACMode.OFF]
-    _attr_temperature_unit = UnitOfTemperature.CELSIUS
     _attr_target_temperature_step = 0.5
     _attr_supported_features = (
         ClimateEntityFeature.TARGET_TEMPERATURE
@@ -67,15 +103,13 @@ class ZoneClimate(ZoneEntity, ClimateEntity):
             return HVACAction.OFF
         return HVACAction.IDLE
 
-    @property
-    def target_temperature(self) -> float:
+    def shown_target(self) -> float:
         result = self.zone.result
         if result.mode in SCHEDULED_MODES and result.target is not None:
             return result.target
         return self.zone.runtime.target
 
-    @property
-    def current_temperature(self) -> float | None:
+    def shown_current(self) -> float | None:
         return self.zone.current_temperature
 
     @property

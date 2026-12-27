@@ -6,12 +6,15 @@ from datetime import UTC, datetime, timedelta
 from zoneinfo import ZoneInfo
 
 import pytest
+from homeassistant.components.climate import ClimateEntity
 from homeassistant.const import EntityCategory
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
 from homeassistant.util import dt as dt_util
 from pytest_homeassistant_custom_component.common import async_fire_time_changed
 
+from custom_components.zone_heating_control import climate
+from custom_components.zone_heating_control.climate import temperature_api
 from custom_components.zone_heating_control.const import DOMAIN
 
 from .common import MAC, SYSTEM_ENTRY_ID, add_shelly_switch, set_temp, zone_data
@@ -467,35 +470,105 @@ async def test_diagnostic_sensors_use_stored_values_over_presets(
         cycle_minutes=25,
         min_pulse_minutes=2,
         preheat_minutes=45,
+    )
+    assert hass.states.get("sensor.stue_cycle_length").state == "25.0"
+    assert hass.states.get("sensor.stue_shortest_pulse").state == "2.0"
+    assert hass.states.get("sensor.stue_pre_heat_time").state == "45.0"
+
+
+async def test_simple_diagnostics_use_stored_values_over_presets(
+    hass, make_system, freezer
+):
+    await setup_scheduled(
+        make_system,
+        hass,
+        freezer,
+        datetime(2027, 1, 4, 10, 0, tzinfo=CPH),
+        preheat_minutes=45,
         control_mode="simple",
         hysteresis=0.4,
         min_on_minutes=6,
         min_off_minutes=7,
     )
     assert hass.states.get("sensor.stue_control_mode").state == "simple"
-    assert hass.states.get("sensor.stue_cycle_length").state == "25.0"
-    assert hass.states.get("sensor.stue_shortest_pulse").state == "2.0"
     assert hass.states.get("sensor.stue_pre_heat_time").state == "45.0"
     assert hass.states.get("sensor.stue_hysteresis").state == "0.4"
     assert hass.states.get("sensor.stue_shortest_time_on").state == "6.0"
     assert hass.states.get("sensor.stue_shortest_time_off").state == "7.0"
 
 
-async def test_simple_only_diagnostics_unavailable_in_advanced(
-    hass, make_system, freezer
-):
+ADVANCED_ONLY = (
+    "sensor.stue_cycle_length",
+    "sensor.stue_shortest_pulse",
+)
+SIMPLE_ONLY = (
+    "sensor.stue_hysteresis",
+    "sensor.stue_shortest_time_on",
+    "sensor.stue_shortest_time_off",
+)
+SHARED = (
+    "sensor.stue_control_mode",
+    "sensor.stue_heating_type",
+    "sensor.stue_pre_heat_time",
+)
+
+
+def assert_diagnostics(hass, present, absent):
+    entities = er.async_get(hass)
+    for entity_id in present:
+        assert hass.states.get(entity_id) is not None, entity_id
+        entry = entities.async_get(entity_id)
+        assert entry.entity_category is EntityCategory.DIAGNOSTIC, entity_id
+    for entity_id in absent:
+        assert hass.states.get(entity_id) is None, entity_id
+        assert entities.async_get(entity_id) is None, entity_id
+
+
+async def test_advanced_zone_has_only_advanced_diagnostics(hass, make_system, freezer):
     await setup_scheduled(
         make_system, hass, freezer, datetime(2027, 1, 4, 10, 0, tzinfo=CPH)
     )
+    assert_diagnostics(hass, SHARED + ADVANCED_ONLY, SIMPLE_ONLY)
+
+
+async def test_simple_zone_has_only_simple_diagnostics(hass, make_system, freezer):
+    await setup_scheduled(
+        make_system,
+        hass,
+        freezer,
+        datetime(2027, 1, 4, 10, 0, tzinfo=CPH),
+        control_mode="simple",
+    )
+    assert_diagnostics(hass, SHARED + SIMPLE_ONLY, ADVANCED_ONLY)
+
+
+async def test_switching_mode_removes_other_mode_diagnostics(
+    hass, make_system, freezer
+):
+    entry, _ = await setup_scheduled(
+        make_system, hass, freezer, datetime(2027, 1, 4, 10, 0, tzinfo=CPH)
+    )
     entities = er.async_get(hass)
-    for entity_id in (
-        "sensor.stue_hysteresis",
-        "sensor.stue_shortest_time_on",
-        "sensor.stue_shortest_time_off",
-    ):
-        assert hass.states.get(entity_id).state == "unavailable", entity_id
-        entry = entities.async_get(entity_id)
-        assert entry.entity_category is EntityCategory.DIAGNOSTIC, entity_id
+    shared_ids = {entity_id: entities.async_get(entity_id).id for entity_id in SHARED}
+
+    sub = entry.subentries["stue"]
+    hass.config_entries.async_update_subentry(
+        entry, sub, data={**sub.data, "control_mode": "simple"}
+    )
+    await hass.async_block_till_done()
+    assert_diagnostics(hass, SHARED + SIMPLE_ONLY, ADVANCED_ONLY)
+    assert hass.states.get("sensor.stue_control_mode").state == "simple"
+    for entity_id, registry_id in shared_ids.items():
+        assert entities.async_get(entity_id).id == registry_id
+
+    sub = entry.subentries["stue"]
+    hass.config_entries.async_update_subentry(
+        entry, sub, data={**sub.data, "control_mode": "advanced"}
+    )
+    await hass.async_block_till_done()
+    assert_diagnostics(hass, SHARED + ADVANCED_ONLY, SIMPLE_ONLY)
+    for entity_id, registry_id in shared_ids.items():
+        assert entities.async_get(entity_id).id == registry_id
 
 
 async def test_simple_diagnostics_show_preset_values(hass, make_system, freezer):
@@ -793,3 +866,28 @@ async def test_next_change_hides_the_vacation_return_while_heating_is_off(
     change = hass.states.get("sensor.stue_next_change")
     assert change.state == "unknown"
     assert change.attributes["temperature"] is None
+
+
+def test_climate_uses_native_temperature_api_when_the_base_has_it():
+    native = temperature_api(native=True)
+    legacy = temperature_api(native=False)
+    for name in (
+        "native_target_temperature",
+        "native_current_temperature",
+        "_attr_native_temperature_unit",
+    ):
+        assert name in vars(native), name
+        assert name not in vars(legacy), name
+    for name in ("target_temperature", "current_temperature", "_attr_temperature_unit"):
+        assert name in vars(legacy), name
+        assert name not in vars(native), name
+
+
+def test_climate_feature_check_matches_the_installed_base():
+    assert climate.NATIVE_TEMPERATURES is hasattr(
+        ClimateEntity, "native_target_temperature"
+    )
+    for name in ("target_temperature", "current_temperature"):
+        native = f"native_{name}" in vars(climate.TemperatureApi)
+        assert native is climate.NATIVE_TEMPERATURES
+        assert (name in vars(climate.TemperatureApi)) is not native

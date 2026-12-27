@@ -19,10 +19,11 @@ from homeassistant.const import (
     UnitOfTime,
 )
 from homeassistant.core import HomeAssistant
+from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
 from . import ZoneHeatingConfigEntry
-from .const import MAX_INTERVALS, MODE_ADVANCED, MODE_SIMPLE, PRESETS
+from .const import DOMAIN, MAX_INTERVALS, MODE_ADVANCED, MODE_SIMPLE, PRESETS
 from .entity import ZoneEntity
 from .system import SystemController
 from .target import Mode
@@ -45,7 +46,7 @@ class ConfigValue:
     value: Callable[[ZoneController], float | str]
     unit: str | None = None
     options: list[str] | None = None
-    simple_only: bool = False
+    modes: tuple[str, ...] = (MODE_SIMPLE, MODE_ADVANCED)
 
 
 CONFIG_VALUES = (
@@ -60,10 +61,16 @@ CONFIG_VALUES = (
         options=list(PRESETS),
     ),
     ConfigValue(
-        "cycle_length", lambda zone: zone.config.cycle_s / 60, UnitOfTime.MINUTES
+        "cycle_length",
+        lambda zone: zone.config.cycle_s / 60,
+        UnitOfTime.MINUTES,
+        modes=(MODE_ADVANCED,),
     ),
     ConfigValue(
-        "min_pulse", lambda zone: zone.config.min_pulse_s / 60, UnitOfTime.MINUTES
+        "min_pulse",
+        lambda zone: zone.config.min_pulse_s / 60,
+        UnitOfTime.MINUTES,
+        modes=(MODE_ADVANCED,),
     ),
     ConfigValue(
         "preheat_lead",
@@ -74,19 +81,19 @@ CONFIG_VALUES = (
         "hysteresis",
         lambda zone: zone.config.hysteresis,
         UnitOfTemperature.CELSIUS,
-        simple_only=True,
+        modes=(MODE_SIMPLE,),
     ),
     ConfigValue(
         "min_on_time",
         lambda zone: zone.config.min_on_s / 60,
         UnitOfTime.MINUTES,
-        simple_only=True,
+        modes=(MODE_SIMPLE,),
     ),
     ConfigValue(
         "min_off_time",
         lambda zone: zone.config.min_off_s / 60,
         UnitOfTime.MINUTES,
-        simple_only=True,
+        modes=(MODE_SIMPLE,),
     ),
 )
 
@@ -97,13 +104,25 @@ async def async_setup_entry(
     async_add_entities: AddConfigEntryEntitiesCallback,
 ) -> None:
     system = entry.runtime_data
+    registry = er.async_get(hass)
     for subentry_id, zone in system.zones.items():
+        for value in CONFIG_VALUES:
+            if zone.config.mode not in value.modes and (
+                entity_id := registry.async_get_entity_id(
+                    "sensor", DOMAIN, f"{subentry_id}_{value.key}"
+                )
+            ):
+                registry.async_remove(entity_id)
         async_add_entities(
             [
                 ZoneShareSensor(system, zone),
                 ZoneActiveIntervalSensor(system, zone),
                 ZoneNextChangeSensor(system, zone),
-                *(ZoneConfigSensor(system, zone, value) for value in CONFIG_VALUES),
+                *(
+                    ZoneConfigSensor(system, zone, value)
+                    for value in CONFIG_VALUES
+                    if zone.config.mode in value.modes
+                ),
             ],
             config_subentry_id=subentry_id,
         )
@@ -137,10 +156,6 @@ class ZoneConfigSensor(ZoneEntity, SensorEntity):
             self._attr_options = spec.options
         elif spec.unit == UnitOfTime.MINUTES:
             self._attr_device_class = SensorDeviceClass.DURATION
-
-    @property
-    def available(self) -> bool:
-        return not self._spec.simple_only or self.zone.config.mode == MODE_SIMPLE
 
     @property
     def native_value(self) -> float | str:
