@@ -13,9 +13,16 @@ from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from .const import (
     ACTUATOR_NC,
     CONF_ACTUATOR,
+    CONF_CONTROL_MODE,
+    CONF_DEFAULT_MODE,
     CONF_HEATING_TYPE,
+    CONF_INTERVALS,
     CONF_RELAYS,
+    CONF_SYSTEM_HEATING_TYPE,
     DOMAIN,
+    HEATING_MIX,
+    MODE_ADVANCED,
+    MODE_DEFAULT,
     PRESETS,
     SUBENTRY_ZONE,
 )
@@ -40,6 +47,56 @@ PLATFORMS: list[Platform] = [
 CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
 
 type ZoneHeatingConfigEntry = ConfigEntry[SystemController]
+
+
+LEGACY_SETBACK_KEYS = ("setback_schedule", "setback_degrees")
+
+
+def schedule_replaced_issue_id(entry_id: str) -> str:
+    return f"schedule_replaced_{entry_id}"
+
+
+async def async_migrate_entry(
+    hass: HomeAssistant, entry: ZoneHeatingConfigEntry
+) -> bool:
+    if entry.version > 2:
+        return False
+    if entry.version == 1:
+        had_schedule = False
+        for subentry in list(entry.subentries.values()):
+            if subentry.subentry_type != SUBENTRY_ZONE:
+                continue
+            data = {
+                key: value
+                for key, value in subentry.data.items()
+                if key not in LEGACY_SETBACK_KEYS
+            }
+            had_schedule = had_schedule or bool(subentry.data.get("setback_schedule"))
+            data[CONF_CONTROL_MODE] = MODE_DEFAULT
+            data[CONF_INTERVALS] = []
+            hass.config_entries.async_update_subentry(entry, subentry, data=data)
+        # v2026.12.1 ran every zone with PWM on its own heating type, so the
+        # migrated system keeps exactly that behaviour.
+        hass.config_entries.async_update_entry(
+            entry,
+            data={
+                **entry.data,
+                CONF_SYSTEM_HEATING_TYPE: HEATING_MIX,
+                CONF_DEFAULT_MODE: MODE_ADVANCED,
+            },
+            version=2,
+        )
+        if had_schedule:
+            ir.async_create_issue(
+                hass,
+                DOMAIN,
+                schedule_replaced_issue_id(entry.entry_id),
+                is_fixable=False,
+                is_persistent=True,
+                severity=ir.IssueSeverity.WARNING,
+                translation_key="schedule_replaced",
+            )
+    return True
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: ZoneHeatingConfigEntry) -> bool:
@@ -79,6 +136,7 @@ async def async_remove_entry(
     recorded = runtime.watchdog_macs
     await store.remove()
     ir.async_delete_issue(hass, DOMAIN, f"non_shelly_{entry.entry_id}")
+    ir.async_delete_issue(hass, DOMAIN, schedule_replaced_issue_id(entry.entry_id))
     actuator = {**entry.data, **entry.options}.get(CONF_ACTUATOR, ACTUATOR_NC)
     relays = dict(runtime.managed_relays)
     outputs: dict[str, ShellyOutput] = {}

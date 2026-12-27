@@ -3,20 +3,48 @@
     "step": {
       "user": {
         "title": "Varmeanlæg",
-        "description": "Giv anlægget et navn, og vælg hvordan dine ventilmotorer virker.",
+        "description": "Fortæl først, hvad der varmer dit hjem op. Svaret giver fornuftige startværdier og forklaringer i resten af opsætningen. Du kan ændre det senere.",
         "data": {
           "name": "Navn",
-          "actuator_type": "Ventiltype",
-          "has_pump": "Jeg har en cirkulationspumpe"
+          "system_heating_type": "Hvad varmer dit hjem op?"
         },
         "data_description": {
           "name": "For eksempel Gulvvarme.",
-          "actuator_type": "Se på dine ventilmotorer (de små hoveder på fordelerbjælken). De fleste er normalt lukkede.",
-          "has_pump": "Slå til, hvis en pumpe skal køre, når en sløjfe er åben."
+          "system_heating_type": "Vælg \"En blanding\", hvis rummene er forskellige, for eksempel gulvvarme nedenunder og radiatorer ovenpå. Nye zoner starter med denne type, og du kan ændre den for hver zone."
+        }
+      },
+      "valves": {
+        "title": "Ventilmotorer",
+        "description": "Hver sløjfe på fordelerbjælken har en lille ventilmotor, som relæet giver strøm. Fortæl hvordan dine virker, så anlægget ved, om strøm betyder åben eller lukket.",
+        "data": {
+          "actuator_type": "Ventiltype"
+        },
+        "data_description": {
+          "actuator_type": "Se på dine ventilmotorer (de små hoveder på fordelerbjælken) eller deres mærkat. De fleste er normalt lukkede (NC). Er du i tvivl, så vælg normalt lukket."
+        }
+      },
+      "control": {
+        "title": "Standardstyring",
+        "description": "Hvordan skal zonerne bestemme, hvornår de varmer? Alle zoner bruger dette, medmindre du vælger noget andet for dem.\n\n**Simpel (tænd/sluk)** varmer, når rummet er lidt under måltemperaturen, og stopper, når den er nået.\n- Fordele: let at forstå (tænd under X, sluk ved Y) og ingen indlæringstid. God til radiatorer, elvarme, garager og rum, hvor det ikke gør noget, at temperaturen svinger en grad.\n- Ulemper: på betongulve svinger rummet, ofte 1–2 °C, fordi gulvet bliver ved med at varme, efter sløjfen er lukket.\n\n**Avanceret (PWM)** åbner sløjfen i en del af hver cyklus og justerer den del, mens den lærer rummet at kende.\n- Fordele: en mere stabil temperatur, typisk inden for få tiendedele grad, og en jævn, skånsom belastning af varmepumpen. Bedst til betongulve.\n- Ulemper: sværere at gennemskue (du ser en andel som 27 %, ikke et simpelt tænd/sluk-punkt), og den skal bruge 1–3 dage på at lære hvert rum at kende.\n\n{advice}",
+        "data": {
+          "default_control_mode": "Standardstyring"
+        },
+        "data_description": {
+          "default_control_mode": "Du kan stadig vælge en anden styring for hver zone. Er du i tvivl, så behold Avanceret."
         }
       },
       "pump": {
         "title": "Cirkulationspumpe",
+        "description": "Nogle anlæg har en pumpe, der skal køre, når en sløjfe er åben. Hvis din kører af sig selv eller styres af varmepumpen, så lad dette være slået fra.",
+        "data": {
+          "has_pump": "Jeg har en cirkulationspumpe, der skal styres"
+        },
+        "data_description": {
+          "has_pump": "Slå til, hvis Home Assistant skal tænde en pumpe, når en sløjfe er åben. Du vælger pumpen på næste skærm."
+        }
+      },
+      "pump_settings": {
+        "title": "Indstillinger for cirkulationspumpen",
         "description": "Pumpen starter lidt efter, at den første sløjfe åbner, og kører lidt efter, at den sidste lukker.",
         "data": {
           "pump_switch": "Pumpekontakt",
@@ -45,24 +73,59 @@
           "frost_temp": "Varm en zone op til mindst denne temperatur, også uden for varmesæsonen. Lad feltet stå tomt for ingen frostsikring."
         }
       }
+    },
+    "advice": {
+      "floor_concrete": "Til gulvvarme i beton anbefales Avanceret. Et betongulv gemmer meget varme, og Avanceret holder rummet stabilt, hvor tænd/sluk ville skyde over målet.",
+      "floor_light": "Til gulvvarme med let gulv eller trægulv anbefales Avanceret. Den holder rummet mere stabilt, men gulvet reagerer hurtigere end beton, så Simpel virker også, hvis du foretrækker den.",
+      "radiator": "Til radiatorer er Simpel også et fint valg. Radiatorer reagerer hurtigt, så tænd/sluk holder sig tæt på måltemperaturen. Avanceret giver en lidt mere stabil temperatur.",
+      "electric": "Til elvarme er Simpel også et fint valg. Den virker som en klassisk termostat. Avanceret giver en lidt mere stabil temperatur.",
+      "mix": "Med en blanding af varmetyper er Avanceret det sikre valg til gulvvarme. I rum med radiatorer eller elvarme kan du vælge Simpel på zonen."
     }
   },
   "options": {
     "step": {
       "init": {
         "title": "Varmeanlæg",
-        "description": "Ændr hvordan dine ventilmotorer virker, eller om der bruges en cirkulationspumpe.",
+        "description": "Hvad varmer dit hjem op? Det giver startværdierne for nye zoner og rådene på de næste skærme. Eksisterende zoner beholder deres egen varmetype.",
         "data": {
-          "actuator_type": "Ventiltype",
-          "has_pump": "Jeg har en cirkulationspumpe"
+          "system_heating_type": "Hvad varmer dit hjem op?"
         },
         "data_description": {
-          "actuator_type": "Se på dine ventilmotorer (de små hoveder på fordelerbjælken). De fleste er normalt lukkede.",
-          "has_pump": "Slå til, hvis en pumpe skal køre, når en sløjfe er åben."
+          "system_heating_type": "Vælg \"En blanding\", hvis rummene er forskellige, for eksempel gulvvarme nedenunder og radiatorer ovenpå. Med elvarme springes skærmene om ventiler og pumpe over."
+        }
+      },
+      "valves": {
+        "title": "Ventilmotorer",
+        "description": "Hver sløjfe på fordelerbjælken har en lille ventilmotor, som relæet giver strøm. Fortæl hvordan dine virker, så anlægget ved, om strøm betyder åben eller lukket.",
+        "data": {
+          "actuator_type": "Ventiltype"
+        },
+        "data_description": {
+          "actuator_type": "Se på dine ventilmotorer (de små hoveder på fordelerbjælken) eller deres mærkat. De fleste er normalt lukkede (NC). Er du i tvivl, så vælg normalt lukket."
+        }
+      },
+      "control": {
+        "title": "Standardstyring",
+        "description": "Hvordan skal zonerne bestemme, hvornår de varmer? Alle zoner bruger dette, medmindre du vælger noget andet for dem.\n\n**Simpel (tænd/sluk)** varmer, når rummet er lidt under måltemperaturen, og stopper, når den er nået.\n- Fordele: let at forstå (tænd under X, sluk ved Y) og ingen indlæringstid. God til radiatorer, elvarme, garager og rum, hvor det ikke gør noget, at temperaturen svinger en grad.\n- Ulemper: på betongulve svinger rummet, ofte 1–2 °C, fordi gulvet bliver ved med at varme, efter sløjfen er lukket.\n\n**Avanceret (PWM)** åbner sløjfen i en del af hver cyklus og justerer den del, mens den lærer rummet at kende.\n- Fordele: en mere stabil temperatur, typisk inden for få tiendedele grad, og en jævn, skånsom belastning af varmepumpen. Bedst til betongulve.\n- Ulemper: sværere at gennemskue (du ser en andel som 27 %, ikke et simpelt tænd/sluk-punkt), og den skal bruge 1–3 dage på at lære hvert rum at kende.\n\n{advice}",
+        "data": {
+          "default_control_mode": "Standardstyring"
+        },
+        "data_description": {
+          "default_control_mode": "Du kan stadig vælge en anden styring for hver zone. Er du i tvivl, så behold Avanceret."
         }
       },
       "pump": {
         "title": "Cirkulationspumpe",
+        "description": "Nogle anlæg har en pumpe, der skal køre, når en sløjfe er åben. Hvis din kører af sig selv eller styres af varmepumpen, så lad dette være slået fra.",
+        "data": {
+          "has_pump": "Jeg har en cirkulationspumpe, der skal styres"
+        },
+        "data_description": {
+          "has_pump": "Slå til, hvis Home Assistant skal tænde en pumpe, når en sløjfe er åben. Du vælger pumpen på næste skærm."
+        }
+      },
+      "pump_settings": {
+        "title": "Indstillinger for cirkulationspumpen",
         "description": "Pumpen starter lidt efter, at den første sløjfe åbner, og kører lidt efter, at den sidste lukker.",
         "data": {
           "pump_switch": "Pumpekontakt",
@@ -106,88 +169,156 @@
       "step": {
         "user": {
           "title": "Tilføj zone",
-          "description": "En zone er ét rum eller område med sin egen termostat, sine egne temperaturfølere og relæer.",
+          "description": "En zone er ét rum eller område med sin egen termostat, sine egne temperaturfølere og relæer.\n\n**Styring:** \"Brug anlæggets standard\" følger den styring, der er valgt for hele anlægget. Simpel (tænd/sluk) er let at forstå, men lader temperaturen svinge mere, især på betongulve. Avanceret (PWM) holder temperaturen mere stabil, men skal bruge 1–3 dage på at lære rummet at kende.\n\n**Avanceret** indeholder finjusteringen. Lad et felt stå tomt for at bruge værdien for zonens varmetype:\n\n{defaults_table}\n\nPå næste skærm kan du tilføje tidspunkter med en anden temperatur (valgfrit).",
           "data": {
             "name": "Navn",
-            "heating_type": "Varmetype",
             "sensors": "Temperaturfølere",
             "relays": "Relæer",
+            "heating_type": "Varmetype",
+            "control_mode": "Styring",
             "min_temp": "Laveste mål (°C)",
-            "max_temp": "Højeste mål (°C)",
-            "setback_schedule": "Natsænkningsplan",
-            "setback_degrees": "Sænkning (°C)"
+            "max_temp": "Højeste mål (°C)"
           },
           "data_description": {
             "name": "For eksempel Stue.",
-            "heating_type": "Giver fornuftige startværdier for, hvor hurtigt zonen reagerer.",
             "sensors": "Én eller flere. Zonen følger deres gennemsnit.",
             "relays": "Kontakterne der åbner og lukker zonens sløjfer. Et relæ kan kun høre til én zone.",
+            "heating_type": "Giver fornuftige startværdier for, hvor hurtigt zonen reagerer. Se tabellen ovenfor.",
+            "control_mode": "Brug anlæggets standard, medmindre rummet har brug for noget andet, for eksempel Simpel i en garage.",
             "min_temp": "Måltemperaturen kan ikke sættes lavere end dette.",
-            "max_temp": "Måltemperaturen kan ikke sættes højere end dette.",
-            "setback_schedule": "Valgfri. Mens planen er tændt, holdes zonen lavere end sit mål.",
-            "setback_degrees": "Hvor mange grader lavere zonen holdes, mens planen er tændt."
+            "max_temp": "Måltemperaturen kan ikke sættes højere end dette."
           },
           "sections": {
             "advanced": {
               "name": "Avanceret",
-              "description": "Lad felterne stå tomme for at bruge de værdier, der passer til varmetypen.",
+              "description": "Lad et felt stå tomt for at bruge værdien for varmetypen (se tabellen ovenfor). Nogle felter betyder kun noget i én af styringerne.",
               "data": {
                 "cycle_minutes": "Cyklustid (minutter)",
                 "min_pulse_minutes": "Korteste puls (minutter)",
                 "preheat_minutes": "Forvarmetid (minutter)",
                 "kp": "Reaktion (kp)",
-                "ki": "Tålmodighed (ki)"
+                "ki": "Tålmodighed (ki)",
+                "hysteresis": "Hysterese (°C)",
+                "min_on_minutes": "Mindste tid tændt (minutter)",
+                "min_off_minutes": "Mindste tid slukket (minutter)"
               },
               "data_description": {
-                "cycle_minutes": "Én varmecyklus. Relæet er åbent en del af den og lukket resten.",
-                "min_pulse_minutes": "Korteste tid relæet er tændt eller slukket. Skal være under halvdelen af cyklustiden.",
-                "preheat_minutes": "Hvor længe før planen slutter, zonen begynder at varme op igen.",
-                "kp": "Procent varme pr. grad, zonen er for kold.",
-                "ki": "Procent varme der lægges til pr. grad og time, mens zonen bliver ved med at være for kold."
+                "cycle_minutes": "Avanceret: én varmecyklus, hvor sløjfen er åben en del af tiden. Længere betyder færre ventilbevægelser, kortere reagerer hurtigere. Begge styringer: en Shelly slutter selv hver puls efter omtrent denne tid, så et stoppet Home Assistant ikke kan efterlade en sløjfe åben længere.",
+                "min_pulse_minutes": "Avanceret: den korteste tid, sløjfen åbnes eller lukkes. Skal være under halvdelen af cyklustiden. Højere skåner ventilerne, lavere giver finere styring.",
+                "preheat_minutes": "Begge styringer: hvor længe før en varmere periode zonen begynder at varme op, så rummet er varmt til tiden. Langsomme gulve skal bruge længere tid.",
+                "kp": "Avanceret: procent varme pr. grad, zonen er for kold. Højere reagerer kraftigere, men kan skyde over målet.",
+                "ki": "Avanceret: procent varme, der lægges til pr. grad og time, mens zonen bliver ved med at være for kold. Højere fjerner en vedvarende forskel hurtigere, men kan få temperaturen til at bølge.",
+                "hysteresis": "Simpel: sløjfen åbner, når rummet er så meget under måltemperaturen, og lukker, når måltemperaturen er nået. Større betyder færre starter, men større udsving.",
+                "min_on_minutes": "Simpel: når sløjfen er åbnet, bliver den åben mindst så længe. Skåner ventilerne og varmepumpen mod korte starter. Skal være kortere end cyklustiden.",
+                "min_off_minutes": "Simpel: når sløjfen er lukket, bliver den lukket mindst så længe. Skal være kortere end cyklustiden."
               }
             }
           }
         },
         "reconfigure": {
           "title": "Rediger zone",
-          "description": "En zone er ét rum eller område med sin egen termostat, sine egne temperaturfølere og relæer.",
+          "description": "En zone er ét rum eller område med sin egen termostat, sine egne temperaturfølere og relæer.\n\n**Styring:** \"Brug anlæggets standard\" følger den styring, der er valgt for hele anlægget. Simpel (tænd/sluk) er let at forstå, men lader temperaturen svinge mere, især på betongulve. Avanceret (PWM) holder temperaturen mere stabil, men skal bruge 1–3 dage på at lære rummet at kende.\n\n**Avanceret** viser de værdier, zonen bruger nu. En værdi, der er lig med varmetypens standard (se tabellen), gemmes som standard, så den følger varmetypen, hvis du skifter den senere:\n\n{defaults_table}\n\nPå næste skærm finder du zonens tidsplan.",
           "data": {
             "name": "Navn",
-            "heating_type": "Varmetype",
             "sensors": "Temperaturfølere",
             "relays": "Relæer",
+            "heating_type": "Varmetype",
+            "control_mode": "Styring",
             "min_temp": "Laveste mål (°C)",
-            "max_temp": "Højeste mål (°C)",
-            "setback_schedule": "Natsænkningsplan",
-            "setback_degrees": "Sænkning (°C)"
+            "max_temp": "Højeste mål (°C)"
           },
           "data_description": {
             "name": "For eksempel Stue.",
-            "heating_type": "Giver fornuftige startværdier for, hvor hurtigt zonen reagerer.",
             "sensors": "Én eller flere. Zonen følger deres gennemsnit.",
             "relays": "Kontakterne der åbner og lukker zonens sløjfer. Et relæ kan kun høre til én zone.",
+            "heating_type": "Giver fornuftige startværdier for, hvor hurtigt zonen reagerer. Se tabellen ovenfor.",
+            "control_mode": "Brug anlæggets standard, medmindre rummet har brug for noget andet, for eksempel Simpel i en garage.",
             "min_temp": "Måltemperaturen kan ikke sættes lavere end dette.",
-            "max_temp": "Måltemperaturen kan ikke sættes højere end dette.",
-            "setback_schedule": "Valgfri. Mens planen er tændt, holdes zonen lavere end sit mål.",
-            "setback_degrees": "Hvor mange grader lavere zonen holdes, mens planen er tændt."
+            "max_temp": "Måltemperaturen kan ikke sættes højere end dette."
           },
           "sections": {
             "advanced": {
               "name": "Avanceret",
-              "description": "Lad felterne stå tomme for at bruge de værdier, der passer til varmetypen.",
+              "description": "Lad et felt stå tomt for at bruge værdien for varmetypen (se tabellen ovenfor). Nogle felter betyder kun noget i én af styringerne.",
               "data": {
                 "cycle_minutes": "Cyklustid (minutter)",
                 "min_pulse_minutes": "Korteste puls (minutter)",
                 "preheat_minutes": "Forvarmetid (minutter)",
                 "kp": "Reaktion (kp)",
-                "ki": "Tålmodighed (ki)"
+                "ki": "Tålmodighed (ki)",
+                "hysteresis": "Hysterese (°C)",
+                "min_on_minutes": "Mindste tid tændt (minutter)",
+                "min_off_minutes": "Mindste tid slukket (minutter)"
               },
               "data_description": {
-                "cycle_minutes": "Én varmecyklus. Relæet er åbent en del af den og lukket resten.",
-                "min_pulse_minutes": "Korteste tid relæet er tændt eller slukket. Skal være under halvdelen af cyklustiden.",
-                "preheat_minutes": "Hvor længe før planen slutter, zonen begynder at varme op igen.",
-                "kp": "Procent varme pr. grad, zonen er for kold.",
-                "ki": "Procent varme der lægges til pr. grad og time, mens zonen bliver ved med at være for kold."
+                "cycle_minutes": "Avanceret: én varmecyklus, hvor sløjfen er åben en del af tiden. Længere betyder færre ventilbevægelser, kortere reagerer hurtigere. Begge styringer: en Shelly slutter selv hver puls efter omtrent denne tid, så et stoppet Home Assistant ikke kan efterlade en sløjfe åben længere.",
+                "min_pulse_minutes": "Avanceret: den korteste tid, sløjfen åbnes eller lukkes. Skal være under halvdelen af cyklustiden. Højere skåner ventilerne, lavere giver finere styring.",
+                "preheat_minutes": "Begge styringer: hvor længe før en varmere periode zonen begynder at varme op, så rummet er varmt til tiden. Langsomme gulve skal bruge længere tid.",
+                "kp": "Avanceret: procent varme pr. grad, zonen er for kold. Højere reagerer kraftigere, men kan skyde over målet.",
+                "ki": "Avanceret: procent varme, der lægges til pr. grad og time, mens zonen bliver ved med at være for kold. Højere fjerner en vedvarende forskel hurtigere, men kan få temperaturen til at bølge.",
+                "hysteresis": "Simpel: sløjfen åbner, når rummet er så meget under måltemperaturen, og lukker, når måltemperaturen er nået. Større betyder færre starter, men større udsving.",
+                "min_on_minutes": "Simpel: når sløjfen er åbnet, bliver den åben mindst så længe. Skåner ventilerne og varmepumpen mod korte starter. Skal være kortere end cyklustiden.",
+                "min_off_minutes": "Simpel: når sløjfen er lukket, bliver den lukket mindst så længe. Skal være kortere end cyklustiden."
+              }
+            }
+          }
+        },
+        "schedule": {
+          "title": "Tidsplan (valgfri)",
+          "description": "Intervaller giver zonen en anden temperatur på bestemte tidspunkter. Eksempel: et soveværelse, der normalt er 21 °C, og 22 °C fra 16:00 til 05:00 hver dag. Uden for intervallerne bruger zonen sin normale temperatur, som du indstiller på termostatkortet.\n\nSlå et interval til, og vælg tider, temperatur og dage. Et interval må gå hen over midnat; det hører til den dag, det starter. Du kan have op til 3 intervaller, og de må ikke overlappe hinanden.\n\nIngen tidsplan? Tryk bare på Indsend.",
+          "sections": {
+            "interval_1": {
+              "name": "Interval 1",
+              "description": "En periode med sin egen temperatur.",
+              "data": {
+                "enabled": "Brug dette interval",
+                "start": "Starttid",
+                "end": "Sluttid",
+                "temperature": "Temperatur (°C)",
+                "days": "Dage"
+              },
+              "data_description": {
+                "enabled": "Slå til for at bruge intervallet. Når det er slået fra, bliver det ignoreret.",
+                "start": "Hvornår intervallet begynder.",
+                "end": "Hvornår intervallet slutter. En sluttid før starttiden betyder, at det går hen over midnat.",
+                "temperature": "Måltemperaturen i intervallet. Den skal ligge mellem zonens laveste og højeste mål.",
+                "days": "De dage, intervallet starter på. Alle dage er valgt fra start."
+              }
+            },
+            "interval_2": {
+              "name": "Interval 2",
+              "description": "En periode med sin egen temperatur.",
+              "data": {
+                "enabled": "Brug dette interval",
+                "start": "Starttid",
+                "end": "Sluttid",
+                "temperature": "Temperatur (°C)",
+                "days": "Dage"
+              },
+              "data_description": {
+                "enabled": "Slå til for at bruge intervallet. Når det er slået fra, bliver det ignoreret.",
+                "start": "Hvornår intervallet begynder.",
+                "end": "Hvornår intervallet slutter. En sluttid før starttiden betyder, at det går hen over midnat.",
+                "temperature": "Måltemperaturen i intervallet. Den skal ligge mellem zonens laveste og højeste mål.",
+                "days": "De dage, intervallet starter på. Alle dage er valgt fra start."
+              }
+            },
+            "interval_3": {
+              "name": "Interval 3",
+              "description": "En periode med sin egen temperatur.",
+              "data": {
+                "enabled": "Brug dette interval",
+                "start": "Starttid",
+                "end": "Sluttid",
+                "temperature": "Temperatur (°C)",
+                "days": "Dage"
+              },
+              "data_description": {
+                "enabled": "Slå til for at bruge intervallet. Når det er slået fra, bliver det ignoreret.",
+                "start": "Hvornår intervallet begynder.",
+                "end": "Hvornår intervallet slutter. En sluttid før starttiden betyder, at det går hen over midnat.",
+                "temperature": "Måltemperaturen i intervallet. Den skal ligge mellem zonens laveste og højeste mål.",
+                "days": "De dage, intervallet starter på. Alle dage er valgt fra start."
               }
             }
           }
@@ -199,10 +330,23 @@
         "min_above_max": "Laveste mål skal være under højeste mål.",
         "pulse_too_long": "Den korteste puls er for lang til cyklussen. Den skal være under halvdelen af cyklustiden (se Avanceret).",
         "no_sensors": "Vælg mindst én temperaturføler.",
-        "no_relays": "Vælg mindst ét relæ."
+        "no_relays": "Vælg mindst ét relæ.",
+        "min_on_too_long": "Mindste tid tændt eller slukket skal være kortere end cyklustiden (se Avanceret).",
+        "overlap": "Dette interval overlapper med et andet interval {day}. Ret tiderne eller dagene.",
+        "same_start_end": "Starttid og sluttid er ens. Vælg forskellige tider.",
+        "no_days": "Vælg mindst én dag for intervallet.",
+        "temp_out_of_range": "Temperaturen skal ligge mellem zonens laveste og højeste mål."
       },
       "abort": {
         "reconfigure_successful": "Zonen er opdateret."
+      },
+      "defaults_table": {
+        "heating_type": "Varmetype",
+        "cycle": "Cyklustid",
+        "min_pulse": "Korteste puls",
+        "preheat": "Forvarmning",
+        "hysteresis": "Hysterese (kun Simpel)",
+        "decimal_separator": ","
       }
     }
   },
@@ -219,6 +363,39 @@
         "floor_light": "Gulvvarme, let opbygning (træ eller strøer)",
         "radiator": "Radiatorer",
         "electric": "Elvarme"
+      }
+    },
+    "system_heating_type": {
+      "options": {
+        "floor_concrete": "Gulvvarme i beton",
+        "floor_light": "Gulvvarme med let gulv eller trægulv",
+        "radiator": "Radiatorer",
+        "electric": "Elvarme (relæet tænder og slukker varmeren)",
+        "mix": "En blanding – jeg vælger for hvert rum"
+      }
+    },
+    "default_control_mode": {
+      "options": {
+        "simple": "Simpel (tænd/sluk)",
+        "advanced": "Avanceret (PWM)"
+      }
+    },
+    "control_mode": {
+      "options": {
+        "default": "Brug anlæggets standard",
+        "simple": "Simpel (tænd/sluk)",
+        "advanced": "Avanceret (PWM)"
+      }
+    },
+    "weekday": {
+      "options": {
+        "mon": "mandag",
+        "tue": "tirsdag",
+        "wed": "onsdag",
+        "thu": "torsdag",
+        "fri": "fredag",
+        "sat": "lørdag",
+        "sun": "søndag"
       }
     }
   },
@@ -333,6 +510,10 @@
     "watchdog_leftover": {
       "title": "En Shelly har stadig vagthundescriptet",
       "description": "Varmesystemet blev fjernet, men vagthundescriptet kunne ikke slettes fra Shellyen på {device}. Bliver det liggende, kan det selv begynde at åbne Shellyens udgange. Åbn Shellyens webside, gå til Scripts, og slet scriptet med navnet {script}. Du kan ignorere denne besked bagefter."
+    },
+    "schedule_replaced": {
+      "title": "Natsænkning er erstattet af intervaller",
+      "description": "Natsænkning via en tidsplan-hjælper (Schedule) er erstattet af indbyggede intervaller – tilføj dem i zonens indstillinger. Åbn varmeanlægget, vælg Rediger på en zone, og udfyld skærmen Tidsplan. Intet blev overført automatisk, så indtil da bruger zonerne deres normale temperatur hele døgnet. Du kan ignorere beskeden bagefter."
     }
   }
 }
