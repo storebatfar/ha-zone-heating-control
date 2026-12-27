@@ -364,9 +364,11 @@ works like a plain thermostat.
 
 ### Changing the temperature on the card
 
-The card always shows the temperature the zone is aiming for right now: the interval's
-temperature during an interval, the temperature it is heating towards during pre-heat,
-a temporary change while it lasts, and the normal temperature otherwise.
+The card shows the interval's temperature during an interval, the temperature it is
+heating towards during pre-heat, and a temporary change while it lasts. At all other
+times it shows the normal temperature, also during vacation, frost protection and while
+the zone is off. The temperature actually used then is in the `effective_target`
+attribute and the active interval sensor.
 
 - **Outside an interval,** a change on the card changes the normal temperature. It stays
   until you change it again.

@@ -429,3 +429,82 @@ async def test_active_interval_sensor_reports_frost(hass, make_system, freezer):
     )
     assert hass.states.get("climate.stue").attributes["mode"] == "frost"
     assert hass.states.get("sensor.stue_active_interval").state == "frost"
+
+
+async def test_card_shows_normal_temperature_during_vacation(
+    hass, make_system, freezer
+):
+    await setup_scheduled(
+        make_system,
+        hass,
+        freezer,
+        datetime(2027, 1, 4, 17, 0, tzinfo=CPH),
+        intervals=EVENINGS,
+    )
+    await hass.services.async_call(
+        "switch", "turn_on", {"entity_id": "switch.gulvvarme_vacation"}, blocking=True
+    )
+    state = hass.states.get("climate.stue")
+    assert state.attributes["mode"] == "vacation"
+    assert state.attributes["effective_target"] == 12.0
+    assert state.attributes["temperature"] == 21.0
+
+    await hass.services.async_call(
+        "climate",
+        "set_temperature",
+        {"entity_id": "climate.stue", "temperature": 21.5},
+        blocking=True,
+    )
+    state = hass.states.get("climate.stue")
+    assert state.attributes["normal_target"] == 21.5
+    assert state.attributes["temperature"] == 21.5
+    assert state.attributes["hold_until"] is None
+    assert state.attributes["effective_target"] == 12.0
+
+
+async def test_card_shows_normal_temperature_during_frost(hass, make_system, freezer):
+    await hass.config.async_set_time_zone("Europe/Copenhagen")
+    freezer.move_to(datetime(2027, 1, 4, 10, 0, tzinfo=CPH))
+    add_shelly_switch(hass, "switch.stue", MAC, 0)
+    set_temp(hass, "sensor.stue", 4.0)
+    await make_system([zone_data(subentry_id="stue")], frost_temp=5.0)
+    await hass.services.async_call(
+        "climate",
+        "set_hvac_mode",
+        {"entity_id": "climate.stue", "hvac_mode": "off"},
+        blocking=True,
+    )
+    state = hass.states.get("climate.stue")
+    assert state.attributes["mode"] == "frost"
+    assert state.attributes["effective_target"] == 5.5
+    assert state.attributes["temperature"] == 21.0
+
+
+async def test_set_temperature_with_hvac_off_clears_the_hold(
+    hass, make_system, freezer
+):
+    _, system = await setup_scheduled(
+        make_system,
+        hass,
+        freezer,
+        datetime(2027, 1, 4, 17, 0, tzinfo=CPH),
+        intervals=EVENINGS,
+    )
+    await hass.services.async_call(
+        "climate",
+        "set_temperature",
+        {"entity_id": "climate.stue", "temperature": 23.0},
+        blocking=True,
+    )
+    assert system.zones["stue"].runtime.hold_temp == 23.0
+
+    await hass.services.async_call(
+        "climate",
+        "set_temperature",
+        {"entity_id": "climate.stue", "temperature": 20.0, "hvac_mode": "off"},
+        blocking=True,
+    )
+    zone = system.zones["stue"]
+    assert zone.runtime.hold_temp is None and zone.runtime.hold_until is None
+    assert zone.runtime.target == 20.0
+    assert not zone.runtime.hvac_on

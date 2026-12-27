@@ -20,6 +20,10 @@ from .system import SystemController
 from .target import Mode
 from .zone import ZoneController
 
+# Vacation, frost and off targets are not what the user dials in, and a card
+# change in those modes sets the normal temperature, so the card shows that.
+SCHEDULED_MODES = (Mode.HOLD, Mode.INTERVAL, Mode.PREHEAT)
+
 
 async def async_setup_entry(
     hass: HomeAssistant,
@@ -61,8 +65,10 @@ class ZoneClimate(ZoneEntity, ClimateEntity):
 
     @property
     def target_temperature(self) -> float:
-        target = self.zone.result.target
-        return self.zone.runtime.target if target is None else target
+        result = self.zone.result
+        if result.mode in SCHEDULED_MODES and result.target is not None:
+            return result.target
+        return self.zone.runtime.target
 
     @property
     def current_temperature(self) -> float | None:
@@ -83,11 +89,12 @@ class ZoneClimate(ZoneEntity, ClimateEntity):
         }
 
     async def async_set_temperature(self, **kwargs: Any) -> None:
-        if (mode := kwargs.get("hvac_mode")) is not None:
-            self.zone.runtime.hvac_on = mode == HVACMode.HEAT
+        mode = kwargs.get("hvac_mode")
+        if mode is not None:
+            await self.zone.async_set_hvac_on(mode == HVACMode.HEAT)
         if (temperature := kwargs.get(ATTR_TEMPERATURE)) is not None:
             await self.zone.async_set_target(temperature)
-        else:
+        elif mode is None:
             await self.zone.async_recalculate()
 
     async def async_set_hvac_mode(self, hvac_mode: HVACMode) -> None:
