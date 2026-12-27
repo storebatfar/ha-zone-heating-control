@@ -518,6 +518,35 @@ async def test_removing_the_entry_closes_recorded_leftovers(
     assert sorted(calls) == [("turn_off", "switch.stue"), ("turn_on", "switch.old")]
 
 
+async def test_remove_entry_turns_pump_off(hass, make_system, rpcs, monkeypatch):
+    calls = await register_switch_services(hass)
+    add_generic_switch(hass, "switch.pump")
+    entry, _ = await make_system([stue(hass)], pump_switch="switch.pump")
+    monkeypatch.setattr(
+        zone_heating_control, "_remove_rpc_factory", lambda hass, output: rpcs[MAC]
+    )
+    calls.clear()
+    assert await hass.config_entries.async_remove(entry.entry_id)
+    await hass.async_block_till_done()
+    assert calls == [("turn_off", "switch.stue"), ("turn_off", "switch.pump")]
+
+
+async def test_remove_entry_in_watch_only_leaves_pump(
+    hass, make_system, rpcs, monkeypatch
+):
+    calls = await register_switch_services(hass)
+    add_generic_switch(hass, "switch.pump")
+    entry, _ = await make_system(
+        [stue(hass)], runtime={"watch_only": True}, pump_switch="switch.pump"
+    )
+    monkeypatch.setattr(
+        zone_heating_control, "_remove_rpc_factory", lambda hass, output: rpcs[MAC]
+    )
+    assert await hass.config_entries.async_remove(entry.entry_id)
+    await hass.async_block_till_done()
+    assert calls == []
+
+
 async def test_removing_a_watch_only_entry_sends_nothing(
     hass, make_system, rpcs, monkeypatch
 ):

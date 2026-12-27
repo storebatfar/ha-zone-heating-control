@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import logging
+
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import Platform
 from homeassistant.core import HomeAssistant
@@ -17,6 +19,7 @@ from .const import (
     CONF_DEFAULT_MODE,
     CONF_HEATING_TYPE,
     CONF_INTERVALS,
+    CONF_PUMP,
     CONF_RELAYS,
     CONF_SYSTEM_HEATING_TYPE,
     DOMAIN,
@@ -34,6 +37,8 @@ from .storage import RuntimeStore
 from .system import SystemController
 from .watchdog import WatchdogManager, raise_leftover_issue
 from .watchdog import issue_id as watchdog_issue_id
+
+_LOGGER = logging.getLogger(__name__)
 
 PLATFORMS: list[Platform] = [
     Platform.CLIMATE,
@@ -166,6 +171,18 @@ async def async_remove_entry(
             raise_leftover_issue(hass, mac, device)
     if not runtime.watch_only:
         await async_close_relays(hass, relays)
+        await _async_pump_off(hass, {**entry.data, **entry.options}.get(CONF_PUMP))
+
+
+async def _async_pump_off(hass: HomeAssistant, pump: str | None) -> None:
+    if not pump:
+        return
+    try:
+        await hass.services.async_call(
+            "switch", "turn_off", {"entity_id": pump}, blocking=True
+        )
+    except Exception as err:  # noqa: BLE001
+        _LOGGER.warning("Could not turn off pump %s: %s", pump, err)
 
 
 def _remove_rpc_factory(hass: HomeAssistant, output: ShellyOutput) -> ShellyRpc:

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import logging
 from pathlib import Path
 
 import pytest
@@ -533,6 +534,27 @@ async def test_sustained_heartbeat_failure_raises_issue_until_it_recovers(
     await advance(hass, freezer, 60)
     assert watchdog_issue(hass) is None
     assert kvs_configs(rpc)[-1]["stand_down"] is False
+
+
+async def test_ensure_warning_logged_once_per_streak(hass, caplog):
+    rpc = FakeShellyRpc(fail={"Script.List"})
+    manager = WatchdogManager(hass, "e1", lambda mac: rpc)
+    caplog.set_level(logging.DEBUG)
+
+    def levels() -> list[str]:
+        return [r.levelname for r in caplog.records if MAC in r.getMessage()]
+
+    for _ in range(3):
+        assert not await manager.async_ensure(MAC, CFG)
+    assert levels() == ["WARNING", "DEBUG", "DEBUG"]
+
+    rpc.fail.clear()
+    rpc.responses.update(installed())
+    assert await manager.async_ensure(MAC, CFG)
+    caplog.clear()
+    rpc.fail.add("Script.List")
+    assert not await manager.async_ensure(MAC, CFG)
+    assert levels() == ["WARNING"]
 
 
 async def test_failed_remove_keeps_the_issue_and_warns(hass, caplog):

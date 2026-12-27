@@ -112,6 +112,7 @@ class WatchdogManager:
         self._script_ids: dict[str, int] = {}
         self._locks: dict[str, asyncio.Lock] = {}
         self._remove_warned: set[str] = set()
+        self._ensure_warned: set[str] = set()
 
     async def async_ensure(
         self, mac: str, config: WatchdogConfig, *, report: bool = True
@@ -120,10 +121,13 @@ class WatchdogManager:
             try:
                 await self._async_install(mac, config)
             except (KeyError, ShellyRpcError) as err:
-                _LOGGER.warning("Watchdog script on Shelly %s failed: %s", mac, err)
+                level = logging.DEBUG if mac in self._ensure_warned else logging.WARNING
+                self._ensure_warned.add(mac)
+                _LOGGER.log(level, "Watchdog script on Shelly %s failed: %s", mac, err)
                 if report:
                     raise_failed_issue(self._hass, mac, str(err))
                 return False
+        self._ensure_warned.discard(mac)
         _clear_issues(self._hass, mac)
         return True
 
