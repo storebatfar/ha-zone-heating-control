@@ -35,6 +35,7 @@ from .const import (
 from .control import compute_share, open_seconds
 from .onoff import OnOffLogic
 from .relays import Relay
+from .schedule import Occurrence, active, next_change, occurrences
 from .storage import ZoneRuntime
 from .target import Mode, TargetInputs, TargetResult, effective_target
 from .zone_config import ZoneConfig
@@ -104,10 +105,19 @@ class ZoneController:
         self._fallback = False
         self._switched_at: datetime | None = None
         self._unsub_check: CALLBACK_TYPE | None = None
+        self._unsub_boundary: CALLBACK_TYPE | None = None
+        self.active_interval: int | None = None
+        self.next_change: tuple[datetime, float] | None = None
+        self._active: Occurrence | None = None
+        self._upcoming: Occurrence | None = None
 
     @property
     def config(self) -> ZoneConfig:
         return self._config
+
+    @property
+    def hold_until(self) -> datetime | None:
+        return self.runtime.hold_until
 
     @property
     def current_temperature(self) -> float | None:
@@ -149,6 +159,7 @@ class ZoneController:
             "_unsub_start",
             "_unsub_loss",
             "_unsub_check",
+            "_unsub_boundary",
         ):
             unsub = getattr(self, name)
             if unsub is not None:
@@ -160,14 +171,33 @@ class ZoneController:
         self._close_token = None
 
     async def async_set_target(self, value: float) -> None:
-        self.runtime.target = min(
-            max(float(value), self._config.min_temp), self._config.max_temp
-        )
+        value = min(max(float(value), self._config.min_temp), self._config.max_temp)
+        async with self._lock:
+            self._evaluate(dt_util.utcnow(), 0.0, persist=False)
+            mode = self.result.mode
+            if mode is Mode.HOLD:
+                self.runtime.hold_temp = value
+            elif mode is Mode.INTERVAL and self._active is not None:
+                self._set_hold(value, self._active.end)
+            elif mode is Mode.PREHEAT and self._upcoming is not None:
+                self._set_hold(value, self._upcoming.end)
+            else:
+                self.runtime.target = value
         await self.async_recalculate()
 
     async def async_set_hvac_on(self, on: bool) -> None:
         self.runtime.hvac_on = on
+        if not on:
+            self.clear_hold()
         await self.async_recalculate()
+
+    def clear_hold(self) -> None:
+        self.runtime.hold_temp = None
+        self.runtime.hold_until = None
+
+    def _set_hold(self, value: float, until: datetime) -> None:
+        self.runtime.hold_temp = value
+        self.runtime.hold_until = dt_util.as_utc(until)
 
     async def async_recalculate(self, only_if_running: bool = False) -> None:
         async with self._lock:
@@ -272,6 +302,8 @@ class ZoneController:
     def _evaluate(self, now: datetime, dt_hours: float, *, persist: bool) -> None:
         temp = self.current_temperature
         self._note_reading(now, temp)
+        self._read_intervals(now)
+        base = self._host.target_inputs_base()
         result = effective_target(
             TargetInputs(
                 now=now,
@@ -279,17 +311,18 @@ class ZoneController:
                 zone_target=self.runtime.target,
                 current_temp=temp,
                 frost_latched=self._frost_latched,
-                interval_temp=None,
-                hold_temp=None,
-                upcoming=None,
+                interval_temp=self._active.temperature if self._active else None,
+                hold_temp=self.runtime.hold_temp,
+                upcoming=self.next_change,
                 preheat=self._config.preheat,
-                **self._host.target_inputs_base(),
+                **base,
             )
         )
         self.result = result
         self._frost_latched = result.frost_latched
         self._fallback = False
         self._arm_check_timer(temp, result.target, now)
+        self._arm_boundary_timer(now, base)
         if result.target is None:
             self.share = 0.0
             self._set_problem("sensor", None)
@@ -316,6 +349,53 @@ class ZoneController:
         if persist:
             self.runtime.integral = integral
             self.runtime.integral_at = now
+
+    def _read_intervals(self, now: datetime) -> None:
+        if self.runtime.hold_temp is None or (
+            self.runtime.hold_until is None or self.runtime.hold_until <= now
+        ):
+            self.clear_hold()
+        intervals = self._config.intervals
+        local = dt_util.as_local(now)
+        self._active = active(intervals, local)
+        self.active_interval = self._active.index if self._active else None
+        change = next_change(intervals, local, self.runtime.target)
+        if change is None:
+            self.next_change = None
+            self._upcoming = None
+        else:
+            at, temperature, self._upcoming = change
+            self.next_change = (dt_util.as_utc(at), temperature)
+
+    def _arm_boundary_timer(self, now: datetime, base: dict[str, Any]) -> None:
+        if self._unsub_boundary is not None:
+            self._unsub_boundary()
+            self._unsub_boundary = None
+        if not self._running:
+            return
+        candidates = [self.runtime.hold_until]
+        local = dt_util.as_local(now)
+        candidates += [
+            dt_util.as_utc(edge)
+            for occ in occurrences(self._config.intervals, local, 1, 8)
+            for edge in (occ.start, occ.end)
+        ]
+        if self.next_change is not None:
+            at, temperature = self.next_change
+            current = self._active.temperature if self._active else self.runtime.target
+            if temperature > current:
+                candidates.append(at - self._config.preheat)
+        if base.get("vacation_on") and base.get("vacation_return") is not None:
+            candidates.append(base["vacation_return"] - self._config.preheat)
+        due = min((c for c in candidates if c is not None and c > now), default=None)
+        if due is not None:
+            self._unsub_boundary = async_track_point_in_utc_time(
+                self._hass, self._boundary_due, due
+            )
+
+    async def _boundary_due(self, _now: datetime) -> None:
+        self._unsub_boundary = None
+        await self.async_recalculate(only_if_running=True)
 
     @property
     def _on_off_active(self) -> bool:

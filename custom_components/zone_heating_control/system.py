@@ -23,12 +23,14 @@ from homeassistant.util import dt as dt_util
 from .const import (
     ACTUATOR_NC,
     CONF_ACTUATOR,
+    CONF_DEFAULT_MODE,
     CONF_FALLBACK_SHARE,
     CONF_FROST_TEMP,
     CONF_HEARTBEAT_TIMEOUT,
     CONF_PUMP,
     CONF_PUMP_RUN_ON,
     CONF_PUMP_START_DELAY,
+    CONF_SYSTEM_HEATING_TYPE,
     CONF_USE_WATCHDOG,
     DOMAIN,
     HEARTBEAT_INTERVAL,
@@ -77,6 +79,8 @@ class SystemSettings:
     fallback_share: float
     heartbeat_timeout: timedelta
     frost_temp: float | None
+    system_heating_type: str
+    default_mode: str
 
     @classmethod
     def from_entry(cls, entry: ConfigEntry) -> SystemSettings:
@@ -97,6 +101,8 @@ class SystemSettings:
             fallback_share=float(merged[CONF_FALLBACK_SHARE]),
             heartbeat_timeout=timedelta(minutes=merged[CONF_HEARTBEAT_TIMEOUT]),
             frost_temp=None if frost is None else float(frost),
+            system_heating_type=merged[CONF_SYSTEM_HEATING_TYPE],
+            default_mode=merged[CONF_DEFAULT_MODE],
         )
 
 
@@ -230,7 +236,9 @@ class SystemController:
         generic: list[str] = []
         managed: dict[str, bool] = {}
         for sub in subentries:
-            config = ZoneConfig.from_subentry(sub.subentry_id, sub.data)
+            config = ZoneConfig.from_subentry(
+                sub.subentry_id, sub.data, default_mode=self.settings.default_mode
+            )
             open_on = open_on_for(self.settings.actuator, config.hydronic)
             managed |= dict.fromkeys(config.relays, open_on)
             relays = [
@@ -307,6 +315,9 @@ class SystemController:
         self.runtime.vacation_on = on
         if not on or self._vacation_return_passed():
             self._end_vacation()
+        if self.runtime.vacation_on:
+            for zone in self.zones.values():
+                zone.clear_hold()
         self._arm_vacation_timer()
         await self._async_changed()
 

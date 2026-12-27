@@ -599,3 +599,10 @@ async def test_failed_platform_setup_shuts_the_controller_down(
     system = entry.runtime_data
     assert system._stopped
     assert not system.zones["stue"]._running
+
+
+async def test_zone_with_default_mode_follows_the_system_default(hass, make_system):
+    _, system = await make_system([stue(hass)], default_control_mode="simple")
+    assert system.settings.default_mode == "simple"
+    assert system.settings.system_heating_type == "mix"
+    assert system.zones["stue"].config.mode == "simple"
