@@ -120,3 +120,15 @@ async def test_raise_in_sensor_loss_fallback_does_not_restart(hass, freezer):
     await zone.async_set_target(23.0)
     assert zone._cycle_start == started
     assert not zone.is_open
+
+
+async def test_zone_turned_on_mid_cycle_opens_at_once(hass, freezer):
+    zone, relay, _ = await make_zone(hass)
+    await zone.async_set_hvac_on(False)
+    assert relay.calls[-1] == ("close",)
+    await advance(hass, freezer, 600)
+    await zone.async_set_hvac_on(True)
+    assert zone._cycle_start == dt_util.utcnow()
+    assert zone.share == pytest.approx(40.0 + 4.0 * 600 / 3600)
+    assert relay.calls[-1] == ("open", 732)
+    assert zone.is_open

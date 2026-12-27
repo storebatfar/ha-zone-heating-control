@@ -325,9 +325,8 @@ class ZoneController:
             and self._cycle_start is not None
             and not self.is_open
             and self.current_temperature is not None
-            and before is not None
             and after is not None
-            and after > before
+            and (before is None or after > before)
             and (now - self._cycle_start).total_seconds() >= self._config.min_pulse_s
         )
 
