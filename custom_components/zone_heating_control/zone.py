@@ -28,10 +28,12 @@ from homeassistant.util.unit_conversion import TemperatureConverter
 from .const import (
     DEAD_HEAD_AFTER,
     DEAD_HEAD_WATTS,
+    MODE_SIMPLE,
     SENSOR_LOSS_AFTER,
     SHELLY_FULL_PULSE_MARGIN_S,
 )
 from .control import compute_share, open_seconds
+from .onoff import OnOffLogic
 from .relays import Relay
 from .storage import ZoneRuntime
 from .target import Mode, TargetInputs, TargetResult, effective_target
@@ -90,6 +92,18 @@ class ZoneController:
         self._reading_ok = False
         self._had_reading = False
         self._listeners: list[Callable[[], None]] = []
+        self._onoff = (
+            OnOffLogic(
+                config.hysteresis,
+                timedelta(seconds=config.min_on_s),
+                timedelta(seconds=config.min_off_s),
+            )
+            if config.mode == MODE_SIMPLE
+            else None
+        )
+        self._fallback = False
+        self._switched_at: datetime | None = None
+        self._unsub_check: CALLBACK_TYPE | None = None
 
     @property
     def config(self) -> ZoneConfig:
@@ -134,6 +148,7 @@ class ZoneController:
             "_unsub_close",
             "_unsub_start",
             "_unsub_loss",
+            "_unsub_check",
         ):
             unsub = getattr(self, name)
             if unsub is not None:
@@ -160,7 +175,9 @@ class ZoneController:
                 return
             now = dt_util.utcnow()
             self._evaluate(now, 0.0, persist=False)
-            if self._cycle_start is not None:
+            if self._cycle_start is not None and self._on_off_active:
+                await self._drive_on_off(now, renew=False)
+            elif self._cycle_start is not None:
                 elapsed = (now - self._cycle_start).total_seconds()
                 open_s = self._open_s()
                 reopening = elapsed < open_s < elapsed + self._config.min_pulse_s
@@ -220,14 +237,7 @@ class ZoneController:
             if only_if_idle and self._cycle_start is not None:
                 return
             now = dt_util.utcnow()
-            self._cycle_start = now
-            if self._unsub_cycle is not None:
-                self._unsub_cycle()
-            self._unsub_cycle = async_track_point_in_utc_time(
-                self._hass,
-                self._run_cycle,
-                now + timedelta(seconds=self._config.cycle_s),
-            )
+            self._restart_cycle(now)
             if self._last_cycle is None:
                 dt_hours = 0.0
             else:
@@ -240,8 +250,21 @@ class ZoneController:
                 )
             self._last_cycle = now
             self._evaluate(now, dt_hours, persist=True)
-            await self._drive(self._open_s(), 0.0, now)
+            if self._on_off_active:
+                await self._drive_on_off(now, renew=True)
+            else:
+                await self._drive(self._open_s(), 0.0, now)
         self._notify()
+
+    def _restart_cycle(self, now: datetime) -> None:
+        self._cycle_start = now
+        if self._unsub_cycle is not None:
+            self._unsub_cycle()
+        self._unsub_cycle = async_track_point_in_utc_time(
+            self._hass,
+            self._run_cycle,
+            now + timedelta(seconds=self._config.cycle_s),
+        )
 
     async def _async_recalculate_if_running(self) -> None:
         await self.async_recalculate(only_if_running=True)
@@ -265,18 +288,27 @@ class ZoneController:
         )
         self.result = result
         self._frost_latched = result.frost_latched
+        self._fallback = False
+        self._arm_check_timer(temp, result.target, now)
         if result.target is None:
             self.share = 0.0
             self._set_problem("sensor", None)
             return
         if temp is None:
             if self._sensor_lost(now):
+                self._fallback = True
                 self.share = self._host.fallback_share
                 self._set_problem("sensor", [])
             elif not self._had_reading:
                 self.share = 0.0
             return
         self._set_problem("sensor", None)
+        if self._onoff is not None:
+            wanted = self._onoff.decide(
+                temp, result.target, self.is_open, self._switched_at, now
+            )
+            self.share = 100.0 if wanted else 0.0
+            return
         share, integral = compute_share(
             result.target - temp, self.runtime.integral, self._config.gains, dt_hours
         )
@@ -284,6 +316,28 @@ class ZoneController:
         if persist:
             self.runtime.integral = integral
             self.runtime.integral_at = now
+
+    @property
+    def _on_off_active(self) -> bool:
+        return self._onoff is not None and not self._fallback
+
+    def _arm_check_timer(
+        self, temp: float | None, target: float | None, now: datetime
+    ) -> None:
+        if self._unsub_check is not None:
+            self._unsub_check()
+            self._unsub_check = None
+        if self._onoff is None or not self._running:
+            return
+        due = self._onoff.next_check(temp, target, self.is_open, self._switched_at, now)
+        if due is not None:
+            self._unsub_check = async_track_point_in_utc_time(
+                self._hass, self._check_due, due
+            )
+
+    async def _check_due(self, _now: datetime) -> None:
+        self._unsub_check = None
+        await self.async_recalculate(only_if_running=True)
 
     def _note_reading(self, now: datetime, temp: float | None) -> None:
         if temp is not None:
@@ -342,7 +396,7 @@ class ZoneController:
             self._cancel_loss_timer()
             if self._cycle_start is None:
                 self._hass.async_create_task(self._run_cycle(only_if_idle=True))
-            elif "sensor" in self.problems:
+            elif "sensor" in self.problems or self._onoff is not None:
                 self._hass.async_create_task(self._async_recalculate_if_running())
         for cb in list(self._listeners):
             cb()
@@ -413,6 +467,23 @@ class ZoneController:
         self._mark_open(now)
         await self._send(lambda relay: relay.open_for(remaining))
 
+    async def _drive_on_off(self, now: datetime, *, renew: bool) -> None:
+        assert self._cycle_start is not None
+        pending_pwm_close = self._close_token is not None
+        self._cancel_close()
+        if self.share > 0:
+            if self.is_open and not renew and not pending_pwm_close:
+                return
+            self._restart_cycle(now)
+            self._mark_open(now)
+            seconds = self._config.cycle_s + SHELLY_FULL_PULSE_MARGIN_S
+            await self._send(lambda relay: relay.open_for(seconds))
+            return
+        if not self.is_open and not renew:
+            return
+        self._mark_closed()
+        await self._send(lambda relay: relay.close())
+
     async def _close_due(self, token: object, _now: datetime) -> None:
         async with self._lock:
             if self._close_token is not token:
@@ -436,9 +507,12 @@ class ZoneController:
     def _mark_open(self, now: datetime) -> None:
         if not self.is_open:
             self.open_since = now
+            self._switched_at = now
         self.is_open = True
 
     def _mark_closed(self) -> None:
+        if self.is_open:
+            self._switched_at = dt_util.utcnow()
         self.is_open = False
         self.open_since = None
 
