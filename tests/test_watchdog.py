@@ -542,7 +542,11 @@ async def test_ensure_warning_logged_once_per_streak(hass, caplog):
     caplog.set_level(logging.DEBUG)
 
     def levels() -> list[str]:
-        return [r.levelname for r in caplog.records if MAC in r.getMessage()]
+        return [
+            r.levelname
+            for r in caplog.records
+            if r.name.endswith(".watchdog") and MAC in r.getMessage()
+        ]
 
     for _ in range(3):
         assert not await manager.async_ensure(MAC, CFG)
