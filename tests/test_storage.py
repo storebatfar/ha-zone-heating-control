@@ -140,3 +140,32 @@ def test_managed_relays_load_tolerantly():
     assert SystemRuntime(managed_relays={"switch.a": True}).to_dict()[
         "managed_relays"
     ] == {"switch.a": True}
+
+
+def test_hold_round_trip():
+    zone = ZoneRuntime(target=20.0, hold_temp=22.5, hold_until=NOW + timedelta(hours=2))
+    data = zone.to_dict()
+    assert data["hold_temp"] == 22.5
+    assert data["hold_until"] == (NOW + timedelta(hours=2)).isoformat()
+    assert ZoneRuntime.from_dict(data) == zone
+
+
+async def test_old_store_without_hold_loads(hass: HomeAssistant, hass_storage: dict):
+    hass_storage[f"{DOMAIN}.e1"] = {
+        "version": 1,
+        "key": f"{DOMAIN}.e1",
+        "data": {
+            "zones": {
+                "z1": {"target": 19.0, "hvac_on": True},
+                "z2": {"hold_temp": "warm", "hold_until": "2026-01-01T10:00:00"},
+                "z3": {"hold_temp": True, "hold_until": 12345},
+            },
+        },
+    }
+    rt = await RuntimeStore(hass, "e1").load()
+    assert rt.zones["z1"].hold_temp is None
+    assert rt.zones["z1"].hold_until is None
+    assert rt.zones["z2"].hold_temp is None
+    assert rt.zones["z2"].hold_until is None
+    assert rt.zones["z3"].hold_temp is None
+    assert rt.zones["z3"].hold_until is None
