@@ -3,17 +3,21 @@
 from __future__ import annotations
 
 import json
+import logging
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
-from unittest.mock import patch
+from unittest.mock import AsyncMock, patch
 
 import voluptuous as vol
 import voluptuous_serialize
 from homeassistant import config_entries
+from homeassistant.config_entries import ConfigEntryState
 from homeassistant.data_entry_flow import FlowResultType, section
 from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
+from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from custom_components.zone_heating_control.const import (
     CONF_ACTUATOR,
@@ -65,6 +69,17 @@ ADVANCED = (
     CONF_MIN_OFF,
 )
 ALL_DAYS = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"]
+
+
+def stubbed_setup():
+    def _setup(hass, entry):
+        entry.runtime_data = SimpleNamespace(async_shutdown=AsyncMock())
+        return True
+
+    return patch(
+        "custom_components.zone_heating_control.async_setup_entry",
+        side_effect=_setup,
+    )
 
 
 def zone_input(**overrides: Any) -> dict[str, Any]:
@@ -175,10 +190,7 @@ async def run_system_flow(hass, heating_type, **steps):
         assert not result["errors"], (step, result["errors"])
         seen.append(step)
         user_input = steps.get(step, SAFETY if step == "safety" else {})
-        with patch(
-            "custom_components.zone_heating_control.async_setup_entry",
-            return_value=True,
-        ):
+        with stubbed_setup():
             result = await hass.config_entries.flow.async_configure(
                 result["flow_id"], user_input
             )
@@ -227,9 +239,7 @@ async def test_system_flow_asks_heating_type_first(hass):
     )
     assert result["step_id"] == "safety"
 
-    with patch(
-        "custom_components.zone_heating_control.async_setup_entry", return_value=True
-    ):
+    with stubbed_setup():
         result = await hass.config_entries.flow.async_configure(
             result["flow_id"], {**SAFETY, CONF_FROST_TEMP: 6}
         )
@@ -333,9 +343,7 @@ async def test_options_flow_saves_to_options(hass):
         system_heating_type="floor_light",
         default_control_mode="advanced",
     )
-    with patch(
-        "custom_components.zone_heating_control.async_setup_entry", return_value=True
-    ):
+    with stubbed_setup():
         result = await hass.config_entries.options.async_init(entry.entry_id)
         assert result["step_id"] == "init"
         assert defaults(result["data_schema"])[CONF_SYSTEM_HEATING_TYPE] == (
@@ -404,9 +412,7 @@ async def test_options_flow_electric_with_only_electric_zones_keeps_stored(hass)
         pump_switch="switch.pump",
         actuator_type="no",
     )
-    with patch(
-        "custom_components.zone_heating_control.async_setup_entry", return_value=True
-    ):
+    with stubbed_setup():
         result = await hass.config_entries.options.async_init(entry.entry_id)
         result = await hass.config_entries.options.async_configure(
             result["flow_id"], {CONF_SYSTEM_HEATING_TYPE: "electric"}
@@ -430,9 +436,7 @@ async def test_options_flow_electric_with_a_water_zone_asks_for_valves_and_pump(
         pump_switch="switch.pump",
         actuator_type="no",
     )
-    with patch(
-        "custom_components.zone_heating_control.async_setup_entry", return_value=True
-    ):
+    with stubbed_setup():
         result = await hass.config_entries.options.async_init(entry.entry_id)
         result = await hass.config_entries.options.async_configure(
             result["flow_id"], {CONF_SYSTEM_HEATING_TYPE: "electric"}
@@ -465,9 +469,7 @@ async def test_options_flow_electric_with_a_water_zone_asks_for_valves_and_pump(
 async def test_water_zone_under_electric_system_gets_the_stored_valve_type(hass):
     entry = make_entry(hass, [], system_heating_type="electric")
     stored = dict(entry.data)
-    with patch(
-        "custom_components.zone_heating_control.async_setup_entry", return_value=True
-    ):
+    with stubbed_setup():
         result = await start_zone_flow(hass, entry)
         result = await submit_zone_and_schedule(
             hass, result["flow_id"], heating_type="radiator"
@@ -480,9 +482,7 @@ async def test_water_zone_under_electric_system_gets_the_stored_valve_type(hass)
 
 async def test_options_flow_can_remove_the_pump(hass):
     entry = make_entry(hass, [], pump_switch="switch.pump")
-    with patch(
-        "custom_components.zone_heating_control.async_setup_entry", return_value=True
-    ):
+    with stubbed_setup():
         result = await hass.config_entries.options.async_init(entry.entry_id)
         result = await hass.config_entries.options.async_configure(
             result["flow_id"], {CONF_SYSTEM_HEATING_TYPE: "mix"}
@@ -1386,9 +1386,7 @@ async def test_every_form_field_has_a_label_and_description(hass):
         },
         "safety": SAFETY,
     }
-    with patch(
-        "custom_components.zone_heating_control.async_setup_entry", return_value=True
-    ):
+    with stubbed_setup():
         flow = await hass.config_entries.flow.async_init(
             DOMAIN, context={"source": config_entries.SOURCE_USER}
         )
@@ -1450,9 +1448,7 @@ async def test_every_form_field_has_a_label_and_description(hass):
 
 async def test_options_flow_rejects_a_pump_that_is_a_zone_relay(hass):
     entry = make_entry(hass, [zone_data(relays=("switch.r1",))])
-    with patch(
-        "custom_components.zone_heating_control.async_setup_entry", return_value=True
-    ):
+    with stubbed_setup():
         result = await hass.config_entries.options.async_init(entry.entry_id)
         for answer in (
             {CONF_SYSTEM_HEATING_TYPE: "mix"},
@@ -1475,3 +1471,22 @@ async def test_options_flow_rejects_a_pump_that_is_a_zone_relay(hass):
             {CONF_PUMP: "switch.pump", CONF_PUMP_START_DELAY: 3, CONF_PUMP_RUN_ON: 5},
         )
         assert result["step_id"] == "safety"
+
+
+async def test_entry_without_actuator_type_is_normally_closed(hass):
+    entry = MockConfigEntry(domain=DOMAIN, data={"name": "Gulvvarme"})
+    assert CONF_ACTUATOR not in entry.data
+    assert SystemSettings.from_entry(entry).actuator == "nc"
+
+
+async def test_unloading_an_entry_set_up_by_a_flow_logs_no_error(hass, caplog):
+    entry = make_entry(hass, [])
+    with stubbed_setup():
+        assert await hass.config_entries.async_setup(entry.entry_id)
+    assert entry.state is ConfigEntryState.LOADED
+
+    with caplog.at_level(logging.ERROR):
+        assert await hass.config_entries.async_unload(entry.entry_id)
+
+    assert "Error unloading entry" not in caplog.text
+    assert entry.state is ConfigEntryState.NOT_LOADED

@@ -181,3 +181,10 @@ async def test_simple_generic_relay_turns_off_when_zone_is_off(hass, freezer):
     assert calls[-1] == ("turn_off", "switch.g0")
     assert hass.states.get("switch.g0").state == "off"
     assert not zone.is_open
+
+
+async def test_simple_zone_has_no_open_until_or_next_opening(hass):
+    zone, _, _ = await make_simple_zone(hass)
+    assert zone.is_open
+    assert zone.open_until is None
+    assert zone.next_opening is None

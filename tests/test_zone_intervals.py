@@ -196,7 +196,7 @@ async def test_expired_hold_is_cleared_at_start(hass, freezer, make_system):
 
 @pytest.mark.parametrize(
     ("mode", "temp", "opened"),
-    [(MODE_ADVANCED, 21.0, ("open", 1980)), (MODE_SIMPLE, 21.5, ("open", 7260))],
+    [(MODE_ADVANCED, 21.0, ("open", 2952)), (MODE_SIMPLE, 21.5, ("open", 7260))],
 )
 async def test_boundary_timer_recalculates_without_waiting_for_cycle(
     hass, freezer, mode, temp, opened

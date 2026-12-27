@@ -344,9 +344,9 @@ async def test_recalculation_keeps_closed_relays_closed_when_reopen_is_too_short
     hass, freezer
 ):
     zone, relay, _ = await make_zone(hass, temp=22.0)
-    freezer.tick(1600)
-    await zone.async_set_target(30.0)
-    assert zone.share == 100.0
+    freezer.tick(100)
+    await zone.async_set_target(22.5)
+    assert zone.share == 20.0
     assert relay.calls == [("close",)]
     assert not zone.is_open
 
@@ -355,9 +355,9 @@ async def test_recalculation_reopens_closed_relays_when_enough_time_remains(
     hass, freezer
 ):
     zone, relay, _ = await make_zone(hass, temp=22.0)
-    freezer.tick(1400)
+    freezer.tick(200)
     await zone.async_set_target(30.0)
-    assert relay.calls[-1] == ("open", 1800 + 60 - 1400)
+    assert relay.calls[-1] == ("open", 1800 + 60 - 200)
     assert zone.is_open
 
 
@@ -373,3 +373,39 @@ async def test_queued_sensor_work_is_dropped_after_stop(hass):
     await hass.async_block_till_done()
     assert host.changed == changed
     assert relay.calls == []
+
+
+async def test_open_until_and_next_opening_follow_the_cycle(hass, freezer):
+    zone, _, _ = await make_zone(hass)
+    started = dt_util.utcnow()
+    assert zone.open_until == started + timedelta(seconds=720)
+    assert zone.next_opening == started + timedelta(seconds=1800)
+    await advance(hass, freezer, 720)
+    assert zone.open_until is None
+    assert zone.next_opening == started + timedelta(seconds=1800)
+    await advance(hass, freezer, 1080)
+    assert zone.next_opening == started + timedelta(seconds=3600)
+
+
+async def test_open_until_for_a_full_pulse_is_the_cycle_end(hass, freezer):
+    zone, _, _ = await make_zone(hass, temp=17.0)
+    assert zone.open_until == dt_util.utcnow() + timedelta(seconds=1800)
+
+
+async def test_no_next_opening_while_the_zone_is_off(hass):
+    zone, _, _ = await make_zone(hass)
+    await zone.async_set_hvac_on(False)
+    assert zone.next_opening is None
+    assert zone.open_until is None
+
+
+async def test_relay_states_read_the_real_switches(hass):
+    zone, _, _ = await make_zone(hass, relays=3)
+    hass.states.async_set("switch.r0", "on")
+    hass.states.async_set("switch.r1", "off")
+    hass.states.async_set("switch.r2", "unavailable")
+    assert zone.relay_states() == {
+        "switch.r0": "open",
+        "switch.r1": "closed",
+        "switch.r2": "unavailable",
+    }

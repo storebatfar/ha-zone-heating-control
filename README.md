@@ -31,8 +31,8 @@ explained below in plain words, including what happens if you raise or lower it.
 - **Safety on Shelly Gen2+ relays.** Pulses end themselves on the device, and a small
   watchdog script keeps the house partly warm if Home Assistant stops responding.
 - **Dead valve detection** where a relay has a power sensor.
-- **Watch-only mode** that calculates everything but switches nothing. Good for
-  checking the behaviour before you hand over a real house.
+- **Test mode** that calculates everything but switches no relays. Good for checking the
+  behaviour before you hand over a real house. See [Test mode](#test-mode).
 - **The values in use are visible.** Each zone shows its control mode, heating type,
   cycle length, shortest pulse, pre-heat time and Simple-mode values as sensors, plus what
   the schedule is doing now and when it changes next. Reaction (kp) and patience (ki) are
@@ -115,6 +115,10 @@ Electric zones never start the pump. Only water-based zones count.
   every zone is heated back up when it drops below this temperature, even outside the
   heating season and even for zones that are switched off.
 
+A new system starts in [test mode](#test-mode): it calculates everything but does not
+switch the relays. Turn off **Test mode** on the system device when you are ready to let
+it control the heating.
+
 You can change all of these later from the integration's **Configure** button. It shows
 the same screens. Changing the heating type there only changes the starting values for
 new zones. Existing zones keep their own heating type.
@@ -168,11 +172,11 @@ through the same three screens. The fields show the values the zone uses now.
 - If you switch the control mode, the second screen shows the settings for the new mode.
   The settings for the old mode are kept, unused, in case you switch back.
 
-### Watch-only is on after install
+### Test mode is on after install
 
-A fresh install starts in [watch-only mode](#watch-only-mode). Nothing is switched until
-you turn the **Watch only** switch off. This lets you check that everything looks right
-first.
+A fresh install starts in [test mode](#test-mode). No relay is switched until you turn
+the **Test mode (relays not switched)** switch off. This lets you check that everything
+looks right first.
 
 ## Which mode should I choose?
 
@@ -217,7 +221,7 @@ If you are unsure, keep Advanced. You can change the mode per zone at any time.
   if Home Assistant stops, the loop closes within one cycle. On other relays the loop
   stays on until Home Assistant closes it.
 - Sensor loss, start-up, the watchdog, vacation, frost protection, the heating season and
-  watch-only work as in Advanced. If all sensors are lost, the zone heats at the fallback
+  test mode work as in Advanced. If all sensors are lost, the zone heats at the fallback
   share in pulses over its cycle.
 
 ### How Advanced works
@@ -229,6 +233,17 @@ of the cycle. The controller has two parts:
 - **Reaction (kp)** adds heat in proportion to how cold the room is right now.
 - **Patience (ki)** slowly builds up the steady share the room needs to hold its
   temperature. This is the part that "learns" the room over 1–3 days.
+
+**Raising the target starts a new cycle at once.** When the target goes up (you raise it
+on the card, an interval or pre-heat starts, or vacation ends) or you switch the zone on,
+and the loop is closed, the zone does not wait for the current cycle to end. It starts a
+new cycle right away and works out the share again, so the new share applies from now.
+This happens at most once per [shortest pulse](#shortest-pulse), so small nudges do not
+make it switch back and forth. It needs a current temperature reading, so there is no
+early restart while the sensors are lost. If the loop is already open, the pulse is
+extended or shortened within the current cycle as before, and lowering the target also
+works as before: the pulse is shortened, or closed now. A share below the shortest pulse
+still rounds down to closed. Simple mode already reacts immediately.
 
 This suits slow heating such as a concrete floor, where on/off control overshoots. See
 [How kp and ki settle a room](#how-kp-and-ki-settle-a-room) for an example.
@@ -517,7 +532,7 @@ How it works:
   The exception: if the Shelly's RPC call fails, the integration falls back to the plain
   switch service, and then Home Assistant closes the pulse itself. A 100 % pulse sent
   that way has no timer on the device at all.
-- The script stands down and opens nothing when the heating season is off, when watch-only
+- The script stands down and opens nothing when the heating season is off, when test mode
   is on, and for zones that are switched off.
 - The script is set to start when the Shelly boots, so it also works after a power cut
   when HA does not come back.
@@ -550,19 +565,35 @@ Good to know:
 - **Shelly Gen2 or newer only.** One setting covers the whole system. Relays that are
   not Shelly Gen2+ have no watchdog and no self-ending pulses.
 
-## Watch-only mode
+## Test mode
 
-Watch-only is **on after a fresh install**. In this mode the integration calculates each
-zone's share and the pump state and shows them in the entities, but it sends no commands
-to relays or pump and no heartbeats, and the Shelly watchdogs stand down.
+Test mode is **on after a fresh install**. The switch is called **Test mode (relays not
+switched)** and sits on the system device. In this mode the integration calculates each
+zone's share and the pump state and shows them in the entities. While test mode is on it
+sends no commands to relays or pump and no heartbeats, and the Shelly watchdogs stand
+down. The one exception is the moment you switch it **on**: then it closes all loops and
+turns the pump off once, and after that it leaves everything alone.
 
-- When you turn watch-only **on**, all loops are closed and the pump is turned off once,
+What you see while test mode is on:
+
+- The room card shows **idle** (or off, if the zone is off), never heating, because
+  nothing is actually heating. The climate entity has the attribute `test_mode: true`.
+- The share is still calculated and shown on the Share sensor and in the climate's
+  `share` attribute. It shows what the zone would do.
+- The [Loop open](#how-to-see-what-a-room-is-doing) sensor is always off. It does not
+  report the relays, because something else may have switched them.
+
+What test mode does not do: it does not test any relay, and while it is on it does not
+send anything to the Shellies. If a relay is on for another reason, test mode leaves it
+alone.
+
+- When you turn test mode **on**, all loops are closed and the pump is turned off once,
   and then nothing more is sent.
 - When you turn it **off**, control starts at once. The loops count as closed at that
   moment, so the pump waits its full start delay, and a zone that is near the end of
   its pulse for this cycle stays closed until the next one instead of opening for less
   than its shortest pulse.
-- Dead valve detection is paused while watch-only is on, because the integration is not
+- Dead valve detection is paused while test mode is on, because the integration is not
   the one switching the relays.
 
 Use it to check the numbers against your old controller before you switch over.
@@ -597,6 +628,27 @@ frost protection, if you have set it.
 5. A higher temperature starts within the pre-heat time: that temperature, already now.
 6. Otherwise: the normal temperature.
 
+## How to see what a room is doing
+
+Look at these, in this order:
+
+1. **The thermostat card** (`climate.<zone>`) shows the temperature the room is aiming for
+   now and the current temperature. Its action says **heating** while the loop is open and
+   **idle** otherwise (**off** if the zone is off). In [test mode](#test-mode) it never
+   says heating and has `test_mode: true`.
+2. **Share** (Andel in Danish) tells you how much of the cycle the valve is open. 27 %
+   in a 30-minute cycle means open about 8 minutes. This is the number the controller has
+   decided, also in test mode.
+3. **Loop open** (Kreds åben) tells you if the valve is open right now. It reads the
+   relays themselves, so it is the real answer. While it is on, its attribute `open_until`
+   says when the pulse ends. In Advanced mode `next_opening` says when the next cycle
+   starts.
+4. **Next change** (Næste skift) shows when the temperature changes next, for example when
+   an interval starts, and the temperature it changes to.
+
+If the room is cold and nothing opens, check that [test mode](#test-mode) is off, then
+look at the problem sensor and the relays.
+
 ## Where to see what it's doing
 
 Each zone is a device. Its entities:
@@ -607,6 +659,7 @@ Each zone is a device. Its entities:
 | `sensor.<zone>_share` | How much of the cycle the valve is open, in percent. In Simple mode 100 % (open) or 0 % (closed). |
 | `sensor.<zone>_active_interval` | What decides the temperature now: Normal, Interval 1–3, Temporary, Pre-heat, Vacation, Off or Frost protection. |
 | `sensor.<zone>_next_change` | When the temperature changes next. Its `temperature` attribute is the temperature it changes to. During a temporary change it shows when that ends. During vacation it shows when vacation ends, or is empty without a return date. Otherwise empty without intervals. |
+| `binary_sensor.<zone>_loop_open` | On while the zone's relays are open, off when they are closed. See below. |
 | `binary_sensor.<zone>_problem` | On when something is wrong. Attributes `reasons` and `relays`. |
 
 The climate entity's attributes:
@@ -618,6 +671,20 @@ The climate entity's attributes:
 - `active_interval`: 1, 2, 3 or empty.
 - `hold_until`: when a temporary change ends, or empty.
 - `share`, `control_mode` and `preheating`.
+- `test_mode`: true while [test mode](#test-mode) is on.
+
+The `hvac_action` of the climate entity is `heating` while the loop is open and `idle`
+when it is closed. It is `off` when the zone is off, and never `heating` in test mode.
+
+The Loop open sensor:
+
+- It is **on** when at least one of the zone's relays is open in reality, and **off** when
+  they are all closed. It is always off in test mode, and unknown when none of the relays
+  can be read. Relays that are unavailable are ignored.
+- Attributes: `open_until` (when the current pulse ends, or empty), `next_opening` (when
+  the next cycle starts in Advanced mode, or empty), `relays` (each relay as `open`,
+  `closed` or `unavailable`) and `test_mode`.
+- It updates when a relay changes state and when the zone changes.
 
 The values in use, as diagnostic sensors (under **Diagnostic** on the zone's device page).
 They have the same names as the fields in the zone form, so you can match them:
@@ -647,7 +714,7 @@ Reasons for the problem sensor:
 - `actuator`. A relay has been on for 2 minutes and its power is below 0.5 W. For
   normally closed valves it means open but not drawing power. For normally open valves
   it means it should be holding closed but is not drawing power. The relay is named.
-  This check is skipped in watch-only mode.
+  This check is skipped in test mode.
 - `relay`. A relay is unavailable. The zone's other relays keep working.
 
 Per system:
@@ -655,10 +722,15 @@ Per system:
 | Entity | What it does |
 |---|---|
 | `switch.<system>_heating_season` | Off means nothing heats. |
-| `switch.<system>_watch_only` | Calculate but do not switch anything. |
+| `switch.<system>_test_mode_relays_not_switched` | Test mode: calculate but do not switch any relay. |
 | `switch.<system>_vacation` | Vacation mode. |
 | `number.<system>_vacation_temperature` | The vacation temperature. |
 | `datetime.<system>_vacation_ends` | Optional return date and time. |
+
+Entity IDs follow the language of your install. The test mode ID above is the English
+one. A Danish install gets its own, made from **Testtilstand (styrer ikke relæer)**.
+An install that already had the switch keeps the ID it had, for example
+`switch.<system>_watch_only` or `switch.<system>_kun_overvagning`.
 
 ## Repairs
 
@@ -689,7 +761,7 @@ The integration raises these in **Settings > System > Repairs**:
   within one cycle. After the heartbeat timeout the watchdog takes over. In a short
   restart the loops just stay closed for a few minutes, which a floor does not notice.
 - **Settings are kept.** Normal temperatures, temporary changes, zone on/off, heating
-  season, watch-only, vacation and its return date all survive a restart.
+  season, test mode, vacation and its return date all survive a restart.
 - **The learned share is kept.** The Advanced controller's patience part, which holds the
   steady share a room needs, is kept per zone. It is dropped if it is older than 6 hours.
 - **The shortest time on/off timers are not kept.** After a restart or reload a Simple zone
@@ -717,8 +789,29 @@ The integration raises these in **Settings > System > Repairs**:
   the circulation pump is turned off.
 - Relays that stay in a zone are not touched when the integration is reloaded or
   disabled.
-- In watch-only mode nothing is closed and the pump is not touched, because the
+- In test mode nothing is closed and the pump is not touched, because the
   integration was not switching them.
+
+## Upgrading from 2026.12.3
+
+Nothing is converted and there is nothing you must do. What changes:
+
+- **Watch-only is now called test mode.** The switch is named **Test mode (relays not
+  switched)**. Existing installs keep the entity ID they had (for example
+  `switch.<system>_watch_only` or `switch.<system>_kun_overvagning`), so automations and
+  dashboards keep working. New installs get an ID from the new name, in the language of
+  the install (English: `switch.<system>_test_mode_relays_not_switched`). In test mode
+  the room card now shows **idle** instead of heating, and has a `test_mode` attribute.
+  The share is still calculated.
+- **Raising the target starts a new cycle at once** in Advanced mode, if the loop is
+  closed, and so does switching a zone on. Before, the zone waited for the next cycle,
+  which could take up to a whole cycle. See [How Advanced works](#how-advanced-works).
+- **The learned share no longer changes while a zone is off.** Before, time spent off
+  could be counted into it. This is a fix, and you do not need to do anything.
+- **New sensor: Loop open** (Kreds åben) for every room. It is on while the relays are
+  open. See [How to see what a room is doing](#how-to-see-what-a-room-is-doing).
+- Zone devices are now linked to the system device in the way Home Assistant 2027.8
+  requires. You will not notice it, but the deprecation warning in the log is gone.
 
 ## Upgrading from 2026.12.2
 

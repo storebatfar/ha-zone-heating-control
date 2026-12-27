@@ -51,13 +51,17 @@ class ZoneClimate(ZoneEntity, ClimateEntity):
         self._attr_min_temp = zone.config.min_temp
         self._attr_max_temp = zone.config.max_temp
 
+    async def async_added_to_hass(self) -> None:
+        await super().async_added_to_hass()
+        self.async_on_remove(self.system.add_listener(self.async_write_ha_state))
+
     @property
     def hvac_mode(self) -> HVACMode:
         return HVACMode.HEAT if self.zone.runtime.hvac_on else HVACMode.OFF
 
     @property
     def hvac_action(self) -> HVACAction:
-        if self.zone.is_open:
+        if self.zone.is_open and not self.system.watch_only:
             return HVACAction.HEATING
         if not self.zone.runtime.hvac_on or self.zone.result.mode is Mode.OFF:
             return HVACAction.OFF
@@ -86,6 +90,7 @@ class ZoneClimate(ZoneEntity, ClimateEntity):
             "share": round(self.zone.share, 1),
             "control_mode": self.zone.config.mode,
             "preheating": result.mode is Mode.PREHEAT,
+            "test_mode": self.system.watch_only,
         }
 
     async def async_set_temperature(self, **kwargs: Any) -> None:

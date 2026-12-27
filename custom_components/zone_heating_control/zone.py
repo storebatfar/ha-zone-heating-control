@@ -75,6 +75,7 @@ class ZoneController:
         self.share = 0.0
         self.is_open = False
         self.open_since: datetime | None = None
+        self._open_until: datetime | None = None
         self.problems: dict[str, list[str]] = {}
 
         self._lock = asyncio.Lock()
@@ -132,6 +133,34 @@ class ZoneController:
     @property
     def waiting_for_readings(self) -> bool:
         return self._running and not self._had_reading and "sensor" not in self.problems
+
+    @property
+    def open_until(self) -> datetime | None:
+        if not self.is_open or self._on_off_active:
+            return None
+        return self._open_until
+
+    @property
+    def next_opening(self) -> datetime | None:
+        if (
+            not self._running
+            or self._onoff is not None
+            or self._cycle_start is None
+            or self.result.target is None
+        ):
+            return None
+        return self._cycle_start + timedelta(seconds=self._config.cycle_s)
+
+    def relay_states(self) -> dict[str, str]:
+        states = {}
+        for relay in self._relays:
+            state = relay.state()
+            if state is None:
+                states[relay.entity_id] = "unavailable"
+            else:
+                is_open = (state == STATE_ON) == relay.open_on
+                states[relay.entity_id] = "open" if is_open else "closed"
+        return states
 
     def add_listener(self, cb: Callable[[], None]) -> Callable[[], None]:
         self._listeners.append(cb)
@@ -230,9 +259,18 @@ class ZoneController:
             if only_if_running and not self._running:
                 return
             now = dt_util.utcnow()
+            before = self.result.target
             self._evaluate(now, 0.0, persist=False)
+            if (
+                before is None
+                and self.result.target is not None
+                and self._last_cycle is not None
+            ):
+                self._last_cycle = now
             if self._cycle_start is not None and self._on_off_active:
                 await self._drive_on_off(now, renew=False)
+            elif self._restart_on_rise(before, now):
+                await self._new_cycle(now)
             elif self._cycle_start is not None:
                 elapsed = (now - self._cycle_start).total_seconds()
                 open_s = self._open_s()
@@ -293,25 +331,39 @@ class ZoneController:
                 return
             if only_if_idle and self._cycle_start is not None:
                 return
-            now = dt_util.utcnow()
-            self._restart_cycle(now)
-            if self._last_cycle is None:
-                dt_hours = 0.0
-            else:
-                dt_hours = (
-                    min(
-                        (now - self._last_cycle).total_seconds(),
-                        2 * self._config.cycle_s,
-                    )
-                    / 3600
-                )
-            self._last_cycle = now
-            self._evaluate(now, dt_hours, persist=True)
-            if self._on_off_active:
-                await self._drive_on_off(now, renew=True)
-            else:
-                await self._drive(self._open_s(), 0.0, now)
+            await self._new_cycle(dt_util.utcnow())
         self._notify()
+
+    async def _new_cycle(self, now: datetime) -> None:
+        self._restart_cycle(now)
+        if self._last_cycle is None or self.result.target is None:
+            dt_hours = 0.0
+        else:
+            dt_hours = (
+                min(
+                    (now - self._last_cycle).total_seconds(),
+                    2 * self._config.cycle_s,
+                )
+                / 3600
+            )
+        self._last_cycle = now
+        self._evaluate(now, dt_hours, persist=True)
+        if self._on_off_active:
+            await self._drive_on_off(now, renew=True)
+        else:
+            await self._drive(self._open_s(), 0.0, now)
+
+    def _restart_on_rise(self, before: float | None, now: datetime) -> bool:
+        after = self.result.target
+        return (
+            self._onoff is None
+            and self._cycle_start is not None
+            and not self.is_open
+            and self.current_temperature is not None
+            and after is not None
+            and (before is None or after > before)
+            and (now - self._cycle_start).total_seconds() >= self._config.min_pulse_s
+        )
 
     def _restart_cycle(self, now: datetime) -> None:
         self._cycle_start = now
@@ -575,6 +627,7 @@ class ZoneController:
             return
 
         full = open_s >= cycle_s
+        self._open_until = self._cycle_start + timedelta(seconds=min(open_s, cycle_s))
         if full:
             seconds = cycle_s + SHELLY_FULL_PULSE_MARGIN_S - elapsed
         else:
@@ -638,6 +691,7 @@ class ZoneController:
             self._switched_at = dt_util.utcnow()
         self.is_open = False
         self.open_since = None
+        self._open_until = None
 
     async def _send(
         self, action: Callable[[Relay], Awaitable[None]], *, force: bool = False
