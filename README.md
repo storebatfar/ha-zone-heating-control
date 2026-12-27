@@ -209,7 +209,8 @@ If you are unsure, keep Advanced. You can change the mode per zone at any time.
   [hysteresis](#hysteresis), and closes when it reaches the target. In between it keeps
   doing what it was doing.
 - It checks again on every temperature change and every target change.
-- A [shortest time on/off](#fine-tuning-shortest-time-onoff) stops it switching every few minutes.
+- A [shortest time on/off](#fine-tuning-shortest-time-onoff) stops it switching every few
+  minutes.
 - The share sensor shows 100 % while the loop is open and 0 % while it is closed.
 - Safety is the same as in Advanced. On a Shelly, an open loop is held open with pulses
   that end on the device after the cycle length plus one minute, renewed every cycle. So
@@ -285,7 +286,7 @@ Default 0.5 °C for every heating type. Allowed 0.1–3.0 °C.
 
 The room heats until it reaches the target, then waits until it has cooled by this much
 before heating again. Example: at a 21 °C target with 0.5 °C hysteresis, the loop opens
-when the room drops to 20.5 °C and closes again at 21 °C.
+when the room drops below 20.5 °C and closes again at 21 °C.
 
 - **Higher:** fewer switches, but bigger swings in temperature.
 - **Lower:** a steadier temperature, but more switching.
@@ -412,7 +413,10 @@ A room with a concrete floor (kp 40, ki 4). The target is 21 °C, and the room s
    colder, the room drops a little, and patience slowly learns a higher share.
 
 With ki 4, a gap of 0.1 °C changes the learned share by only 0.4 % per hour. That is why a
-concrete floor needs patience, and why the learned share is kept across restarts.
+concrete floor needs patience.
+
+The learned share is kept across restarts, so a restart does not send the room back to the
+start of this story. It is dropped if it is older than 6 hours.
 
 ## Schedules and intervals
 
@@ -730,14 +734,15 @@ Nothing is converted and there is nothing you must do. What changes:
   floor heating and electric heating). Rooms with a value already set keep it. Rooms that
   followed the heating type's default now use 0.5 °C.
 - **Minimum on time and minimum off time are now one field, "Shortest time on/off".** If
-  you had set them to different values, the Simple screen shows the on time, and saving
-  the screen sets both to it. Until you save, the zone keeps both values.
+  you had set them to different values, the Simple screen shows the longer of the two, and
+  saving the screen sets both to it. Until you save, the zone keeps both values.
 - **The sensors are renamed** "Shortest time on" and "Shortest time off". Their entity IDs
   stay `sensor.<zone>_minimum_on_time` and `sensor.<zone>_minimum_off_time`, so
   automations and dashboards keep working. Zones you add from now on get
   `sensor.<zone>_shortest_time_on` and `sensor.<zone>_shortest_time_off`.
 - Going back to 2026.12.2 needs no backup restore, because the stored settings are the
-  same. Rooms that follow the default hysteresis then go back to 0.3 °C.
+  same. Floor and electric rooms that follow the default hysteresis then go back to
+  0.3 °C. Radiator rooms stay at 0.5 °C.
 
 ## Upgrading from 2026.12.1
 

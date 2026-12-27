@@ -198,7 +198,7 @@
         },
         "simple": {
           "title": "Indstillinger for Simpel (tænd/sluk)",
-          "description": "Sløjfen åbner, når rummet kommer under måltemperaturen minus hysteresen, og lukker, når måltemperaturen er nået. Eksempel: med mål 21 °C og hysterese 0,5 °C tænder den ved 20,5 °C og slukker ved 21 °C. Korteste tid tændt/slukket bruges både som korteste tid tændt og som korteste tid slukket.\n\nFelterne viser de værdier, zonen bruger. En værdi, der står på varmetypens standard, følger med, hvis du senere skifter varmetype.",
+          "description": "Sløjfen åbner, når rummet kommer under måltemperaturen minus hysteresen, og lukker, når måltemperaturen er nået. Eksempel: med mål 21 °C og hysterese 0,5 °C tænder den ved 20,5 °C og slukker ved 21 °C.\n\nFelterne viser de værdier, zonen bruger. En værdi, der står på varmetypens standard, følger med, hvis du senere skifter varmetype.",
           "data": {
             "min_temp": "Laveste mål (°C)",
             "max_temp": "Højeste mål (°C)",
@@ -219,7 +219,7 @@
               },
               "data_description": {
                 "preheat_minutes": "Hvor tidligt rummet begynder at varme op før en planlagt stigning, så det er varmt, når stigningen skal ske. Eksempel: 22 °C fra kl. 16:00 med 150 min begynder at varme kl. 13:30. Kun ved stigninger; fald starter til tiden. Bruges også, før du kommer hjem fra ferie. Længere til langsomme betongulve, kortere til radiatorer. Er tiden for lang, bliver rummet varmt for tidligt og bruger mere energi; er den for kort, er rummet stadig koldt, når stigningen skal ske. Standarden afhænger af varmetypen.",
-                "shortest_on_off": "Den korteste tid, en sløjfe står åben eller lukket, før den må skifte igen. Det forhindrer, at ventilen skifter frem og tilbage, når temperaturen ligger lige ved grænsen. Længere giver færre skift, men større udsving; kortere følger målet tættere. Standard: varmetypens korteste puls."
+                "shortest_on_off": "Den korteste tid, en sløjfe står åben eller lukket, før den må skifte igen. Det forhindrer, at ventilen skifter frem og tilbage, når temperaturen ligger lige ved grænsen. Længere giver færre skift, men større udsving; kortere følger målet tættere. Standarden afhænger af varmetypen. Værdien gemmes både som korteste tid tændt og som korteste tid slukket."
               }
             }
           }
@@ -324,7 +324,7 @@
         "pulse_too_long": "Den korteste puls skal være under halvdelen af cykluslængden.",
         "no_sensors": "Vælg mindst én temperaturføler.",
         "no_relays": "Vælg mindst ét relæ.",
-        "min_on_too_long": "Korteste tid tændt/slukket skal være kortere end zonens cykluslængde ({cycle} min).",
+        "min_on_too_long": "Korteste tid tændt/slukket skal være kortere end zonens cykluslængde ({cycle} min). Sæt korteste tid tændt/slukket ned.",
         "overlap": "Dette interval overlapper med et andet interval {day}. Ret tiderne eller dagene.",
         "same_start_end": "Starttid og sluttid er ens. Vælg forskellige tider.",
         "no_days": "Vælg mindst én dag for intervallet.",

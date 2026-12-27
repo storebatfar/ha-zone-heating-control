@@ -477,7 +477,9 @@ class ZoneSubentryFlow(ConfigSubentryFlow):
             CONF_MAX_TEMP: zone[CONF_MAX_TEMP],
             CONF_HYSTERESIS: _effective(zone, CONF_HYSTERESIS),
             CONF_PREHEAT: _effective(zone, CONF_PREHEAT),
-            CONF_SHORTEST_ON_OFF: _effective(zone, CONF_MIN_ON),
+            CONF_SHORTEST_ON_OFF: max(
+                _effective(zone, CONF_MIN_ON), _effective(zone, CONF_MIN_OFF)
+            ),
         }
         if user_input is not None:
             form = {**user_input, **(user_input.get(SECTION_FINE_TUNING) or {})}

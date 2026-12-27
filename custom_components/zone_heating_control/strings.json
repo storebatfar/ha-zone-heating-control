@@ -198,7 +198,7 @@
         },
         "simple": {
           "title": "Simple (on/off) settings",
-          "description": "The loop opens when the room drops below the target minus the hysteresis, and closes when it reaches the target. Example: a 21 °C target with 0.5 °C hysteresis turns on at 20.5 °C and off at 21 °C. The shortest time on/off is saved as both the shortest time on and the shortest time off.\n\nThe fields show the values the zone uses. A value left at the heating type's default keeps following the type if you change it later.",
+          "description": "The loop opens when the room drops below the target minus the hysteresis, and closes when it reaches the target. Example: a 21 °C target with 0.5 °C hysteresis turns on at 20.5 °C and off at 21 °C.\n\nThe fields show the values the zone uses. A value left at the heating type's default keeps following the type if you change it later.",
           "data": {
             "min_temp": "Lowest target (°C)",
             "max_temp": "Highest target (°C)",
@@ -219,7 +219,7 @@
               },
               "data_description": {
                 "preheat_minutes": "How early the room starts heating before a scheduled rise, so it's warm when the rise is due. Example: 22 °C from 16:00 with 150 min starts heating at 13:30. Only for rises; drops start on time. Also used before you come home from vacation. Longer for slow concrete floors, shorter for radiators. Too long warms the room early and uses more energy; too short and the room is still cold when the rise is due. The default depends on the heating type.",
-                "shortest_on_off": "The least time a loop stays open, or stays closed, before it can switch again. Stops the valve flipping back and forth when the temperature hovers at the edge. Longer means fewer switches but bigger swings; shorter follows the target more closely. Default: the heating type's shortest pulse."
+                "shortest_on_off": "The least time a loop stays open, or stays closed, before it can switch again. Stops the valve flipping back and forth when the temperature hovers at the edge. Longer means fewer switches but bigger swings; shorter follows the target more closely. The default depends on the heating type. It is saved as both the shortest time on and the shortest time off."
               }
             }
           }
@@ -324,7 +324,7 @@
         "pulse_too_long": "The shortest pulse must be less than half the cycle length.",
         "no_sensors": "Choose at least one temperature sensor.",
         "no_relays": "Choose at least one relay.",
-        "min_on_too_long": "The shortest time on/off must be shorter than the zone's cycle length ({cycle} min).",
+        "min_on_too_long": "The shortest time on/off must be shorter than the zone's cycle length ({cycle} min). Lower the shortest time on/off.",
         "overlap": "This interval overlaps another interval on {day}. Change the times or the days.",
         "same_start_end": "The start time and end time are the same. Choose different times.",
         "no_days": "Choose at least one day for this interval.",

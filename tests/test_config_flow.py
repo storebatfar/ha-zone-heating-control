@@ -737,7 +737,7 @@ async def test_sections_have_no_default(hass):
     )
     for mode, name, field, value in (
         ("advanced", "expert", CONF_KP, 33),
-        ("simple", "fine_tuning", "shortest_on_off", 4),
+        ("simple", "fine_tuning", "shortest_on_off", 5),
     ):
         result = await start_zone_flow(hass, entry, "reconfigure", "a")
         result = await submit_zone(hass, result["flow_id"], control_mode=mode)
@@ -957,7 +957,7 @@ async def test_reconfigure_prefills_values_in_use(hass):
     }
     assert suggested(section_schema(result, "fine_tuning")) == {
         CONF_PREHEAT: 20,
-        "shortest_on_off": 4,
+        "shortest_on_off": 6,
     }
 
     result = await start_zone_flow(hass, entry, "reconfigure", "a")
@@ -1056,7 +1056,7 @@ async def test_shortest_on_off_at_preset_stored_blank(hass):
     )
     result = await start_zone_flow(hass, entry, "reconfigure", "a")
     result = await submit_zone(hass, result["flow_id"], control_mode="simple")
-    assert suggested(section_schema(result, "fine_tuning"))["shortest_on_off"] == 4
+    assert suggested(section_schema(result, "fine_tuning"))["shortest_on_off"] == 6
     result = await submit_settings(
         hass,
         result["flow_id"],
@@ -1107,7 +1107,7 @@ async def test_mode_switch_keeps_other_mode_values(hass):
     }
     assert suggested(section_schema(result, "fine_tuning")) == {
         CONF_PREHEAT: 150,
-        "shortest_on_off": 4,
+        "shortest_on_off": 6,
     }
     result = await submit_settings(hass, result["flow_id"], "simple")
     await hass.config_entries.subentries.async_configure(result["flow_id"], {})
