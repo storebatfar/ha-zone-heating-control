@@ -459,15 +459,18 @@ async def test_zone_form_shows_the_defaults_table(hass):
     assert lines[1].startswith("|---")
     assert len(lines) == 2 + len(PRESETS)
     assert (
-        "| Floor heating in concrete (slow) | 30 min | 5 min | 150 min | 0.3 °C |"
-        in (lines)
+        "| Floor heating in concrete (slow) | 30 min | 5 min | 150 min | 40 | 4 "
+        "| 0.3 °C |" in lines
     )
-    assert "| Radiators | 15 min | 3 min | 20 min | 0.5 °C |" in lines
+    assert "| Radiators | 15 min | 3 min | 20 min | 60 | 15 | 0.5 °C |" in lines
 
     hass.config.language = "da"
     result = await start_zone_flow(hass, entry)
     table = result["description_placeholders"]["defaults_table"]
-    assert "| Radiatorer | 15 min | 3 min | 20 min | 0,5 °C |" in table.splitlines()
+    assert (
+        "| Radiatorer | 15 min | 3 min | 20 min | 60 | 15 | 0,5 °C |"
+        in table.splitlines()
+    )
 
 
 async def test_zone_flow_two_steps_with_schedule(hass):

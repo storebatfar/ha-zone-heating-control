@@ -49,3 +49,37 @@ def test_danish_entity_names():
     assert entity["datetime"]["vacation_return"]["name"] == "Ferie slutter"
     assert entity["sensor"]["share"]["name"] == "Andel"
     assert entity["binary_sensor"]["problem"]["name"] == "Problem"
+
+
+def test_diagnostic_sensor_names_match_the_zone_form_labels():
+    pairs = {
+        "cycle_length": "cycle_minutes",
+        "min_pulse": "min_pulse_minutes",
+        "preheat_lead": "preheat_minutes",
+        "hysteresis": "hysteresis",
+        "min_on_time": "min_on_minutes",
+        "min_off_time": "min_off_minutes",
+    }
+    for path in (PACKAGE / "strings.json", PACKAGE / "translations" / "da.json"):
+        texts = _load(path)
+        sensors = texts["entity"]["sensor"]
+        steps = texts["config_subentries"]["zone"]["step"]
+        for step in ("user", "reconfigure"):
+            labels = steps[step]["sections"]["advanced"]["data"]
+            for sensor, field in pairs.items():
+                label = labels[field].split(" (")[0]
+                assert sensors[sensor]["name"] == label, (path.name, sensor)
+
+
+def test_active_interval_hold_state_is_a_plain_word():
+    en = _load(PACKAGE / "strings.json")["entity"]["sensor"]["active_interval"]
+    da = _load(PACKAGE / "translations" / "da.json")["entity"]["sensor"]
+    assert en["state"]["hold"] == "Temporary"
+    assert da["active_interval"]["state"]["hold"] == "Midlertidig"
+
+
+def test_control_mode_sensor_states_match_the_setup_choices():
+    for path in (PACKAGE / "strings.json", PACKAGE / "translations" / "da.json"):
+        texts = _load(path)
+        states = texts["entity"]["sensor"]["control_mode"]["state"]
+        assert states == texts["selector"]["default_control_mode"]["options"], path

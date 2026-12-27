@@ -614,10 +614,19 @@ async def _defaults_table(hass: HomeAssistant) -> str:
     def label(key: str) -> str:
         return texts.get(f"zone.defaults_table.{key}", key)
 
-    def number(value: float, unit: str) -> str:
-        return f"{value:g}".replace(".", separator) + f" {unit}"
+    def number(value: float, unit: str = "") -> str:
+        text = f"{value:g}".replace(".", separator)
+        return f"{text} {unit}" if unit else text
 
-    columns = ("heating_type", "cycle", "min_pulse", "preheat", "hysteresis")
+    columns = (
+        "heating_type",
+        "cycle",
+        "min_pulse",
+        "preheat",
+        "kp",
+        "ki",
+        "hysteresis",
+    )
     lines = [
         "| " + " | ".join(label(column) for column in columns) + " |",
         "|" + "---|" * len(columns),
@@ -628,6 +637,8 @@ async def _defaults_table(hass: HomeAssistant) -> str:
             number(preset.cycle_min, "min"),
             number(preset.min_pulse_min, "min"),
             number(preset.preheat_min, "min"),
+            number(preset.kp),
+            number(preset.ki),
             number(preset.hysteresis, "°C"),
         )
         lines.append("| " + " | ".join(cells) + " |")

@@ -251,8 +251,8 @@ async def test_diagnostic_sensors_show_effective_values(hass, make_system, freez
         "sensor.stue_control_mode": "advanced",
         "sensor.stue_heating_type": "radiator",
         "sensor.stue_cycle_length": "15.0",
-        "sensor.stue_minimum_pulse": "3.0",
-        "sensor.stue_pre_heat_lead": "20.0",
+        "sensor.stue_shortest_pulse": "3.0",
+        "sensor.stue_pre_heat_time": "20.0",
     }
     entities = er.async_get(hass)
     for entity_id, value in expected.items():
@@ -284,8 +284,8 @@ async def test_diagnostic_sensors_use_stored_values_over_presets(
     )
     assert hass.states.get("sensor.stue_control_mode").state == "simple"
     assert hass.states.get("sensor.stue_cycle_length").state == "25.0"
-    assert hass.states.get("sensor.stue_minimum_pulse").state == "2.0"
-    assert hass.states.get("sensor.stue_pre_heat_lead").state == "45.0"
+    assert hass.states.get("sensor.stue_shortest_pulse").state == "2.0"
+    assert hass.states.get("sensor.stue_pre_heat_time").state == "45.0"
     assert hass.states.get("sensor.stue_hysteresis").state == "0.4"
     assert hass.states.get("sensor.stue_minimum_on_time").state == "6.0"
     assert hass.states.get("sensor.stue_minimum_off_time").state == "7.0"
@@ -413,3 +413,19 @@ async def test_next_change_is_empty_without_intervals(hass, make_system, freezer
     change = hass.states.get("sensor.stue_next_change")
     assert change.state == "unknown"
     assert change.attributes["temperature"] is None
+
+
+async def test_active_interval_sensor_reports_frost(hass, make_system, freezer):
+    await hass.config.async_set_time_zone("Europe/Copenhagen")
+    freezer.move_to(datetime(2027, 1, 4, 10, 0, tzinfo=CPH))
+    add_shelly_switch(hass, "switch.stue", MAC, 0)
+    set_temp(hass, "sensor.stue", 4.0)
+    await make_system([zone_data(subentry_id="stue")], frost_temp=5.0)
+    await hass.services.async_call(
+        "climate",
+        "set_hvac_mode",
+        {"entity_id": "climate.stue", "hvac_mode": "off"},
+        blocking=True,
+    )
+    assert hass.states.get("climate.stue").attributes["mode"] == "frost"
+    assert hass.states.get("sensor.stue_active_interval").state == "frost"
