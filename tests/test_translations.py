@@ -53,22 +53,27 @@ def test_danish_entity_names():
 
 def test_diagnostic_sensor_names_match_the_zone_form_labels():
     pairs = {
-        "cycle_length": "cycle_minutes",
-        "min_pulse": "min_pulse_minutes",
-        "preheat_lead": "preheat_minutes",
-        "hysteresis": "hysteresis",
-        "min_on_time": "min_on_minutes",
-        "min_off_time": "min_off_minutes",
+        "advanced": {
+            "cycle_length": ("cycle_minutes",),
+            "min_pulse": ("min_pulse_minutes",),
+            "preheat_lead": ("preheat_minutes",),
+        },
+        "simple": {
+            "hysteresis": ("hysteresis",),
+            "preheat_lead": ("fine_tuning", "preheat_minutes"),
+        },
     }
     for path in (PACKAGE / "strings.json", PACKAGE / "translations" / "da.json"):
         texts = _load(path)
         sensors = texts["entity"]["sensor"]
         steps = texts["config_subentries"]["zone"]["step"]
-        for step in ("user", "reconfigure"):
-            labels = steps[step]["sections"]["advanced"]["data"]
-            for sensor, field in pairs.items():
-                label = labels[field].split(" (")[0]
-                assert sensors[sensor]["name"] == label, (path.name, sensor)
+        for step, fields in pairs.items():
+            for sensor, where in fields.items():
+                labels = steps[step]
+                if len(where) == 2:
+                    labels = labels["sections"][where[0]]
+                label = labels["data"][where[-1]].split(" (")[0]
+                assert sensors[sensor]["name"] == label, (path.name, step, sensor)
 
 
 def test_active_interval_hold_state_is_a_plain_word():

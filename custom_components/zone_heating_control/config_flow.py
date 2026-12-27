@@ -60,12 +60,13 @@ from .const import (
     SUBENTRY_ZONE,
     SYSTEM_DEFAULTS,
     ZONE_DEFAULTS,
-    HeatingPreset,
 )
 from .schedule import Interval, overlap_day, parse_intervals, validate_intervals
 
 CONF_HAS_PUMP = "has_pump"
-SECTION_ADVANCED = "advanced"
+CONF_SHORTEST_ON_OFF = "shortest_on_off"
+SECTION_FINE_TUNING = "fine_tuning"
+SECTION_EXPERT = "expert"
 ELECTRIC = "electric"
 DEFAULT_HEATING_TYPE = "floor_concrete"
 SYSTEM_HEATING_TYPES = [*PRESETS, HEATING_MIX]
@@ -81,6 +82,19 @@ PRESET_FIELDS = {
     CONF_MIN_OFF: "min_pulse_min",
 }
 ADVANCED_KEYS = tuple(PRESET_FIELDS)
+PWM_KEYS = (CONF_CYCLE, CONF_MIN_PULSE, CONF_PREHEAT, CONF_KP, CONF_KI)
+ROOM_KEYS = (CONF_NAME, CONF_SENSORS, CONF_RELAYS, CONF_HEATING_TYPE, CONF_CONTROL_MODE)
+RANGES = {
+    CONF_MIN_TEMP: (0, 35, 0.5, "°C"),
+    CONF_MAX_TEMP: (5, 40, 0.5, "°C"),
+    CONF_CYCLE: (5, 120, 1, "min"),
+    CONF_MIN_PULSE: (0.5, 30, 0.5, "min"),
+    CONF_PREHEAT: (0, 600, 5, "min"),
+    CONF_KP: (0, 300, 1, "%/°C"),
+    CONF_KI: (0, 100, 0.5, "%/°C/h"),
+    CONF_HYSTERESIS: (0.1, 3, 0.1, "°C"),
+    CONF_SHORTEST_ON_OFF: (0.5, 60, 0.5, "min"),
+}
 
 WEEKDAYS = ("mon", "tue", "wed", "thu", "fri", "sat", "sun")
 INTERVAL_SECTIONS = tuple(f"interval_{n}" for n in range(1, MAX_INTERVALS + 1))
@@ -404,46 +418,151 @@ class ZoneSubentryFlow(ConfigSubentryFlow):
     async def async_step_user(
         self, user_input: dict[str, Any] | None = None
     ) -> SubentryFlowResult:
-        return await self._async_zone_step("user", user_input)
+        return await self._async_room_step("user", user_input)
 
     async def async_step_reconfigure(
         self, user_input: dict[str, Any] | None = None
     ) -> SubentryFlowResult:
         self._subentry = self._get_reconfigure_subentry()
-        return await self._async_zone_step("reconfigure", user_input)
+        return await self._async_room_step("reconfigure", user_input)
 
     def _stored(self) -> Mapping[str, Any]:
         return self._subentry.data if self._subentry else {}
 
-    async def _async_zone_step(
+    def _system(self) -> dict[str, Any]:
+        entry = self._get_entry()
+        return {**SYSTEM_DEFAULTS, **entry.data, **entry.options}
+
+    async def _async_room_step(
         self, step_id: str, user_input: dict[str, Any] | None
     ) -> SubentryFlowResult:
-        entry = self._get_entry()
         errors: dict[str, str] = {}
         stored = self._stored()
+        values: Mapping[str, Any] = stored
         if user_input is not None:
-            data = _flatten(user_input, stored)
+            room = {key: user_input[key] for key in ROOM_KEYS}
+            room[CONF_NAME] = room[CONF_NAME].strip()
             own_id = self._subentry.subentry_id if self._subentry else None
-            errors = _validate(entry, data, own_id)
+            errors = _validate_room(self._get_entry(), room, own_id)
             if not errors:
-                self._zone = data
-                return await self.async_step_schedule()
-            values: Mapping[str, Any] = data
-        else:
-            values = stored
-        system_type = {**entry.data, **entry.options}.get(
-            CONF_SYSTEM_HEATING_TYPE, HEATING_MIX
-        )
+                self._zone = {
+                    **{key: None for key in ADVANCED_KEYS},
+                    **ZONE_DEFAULTS,
+                    **stored,
+                    **room,
+                }
+                mode = room[CONF_CONTROL_MODE]
+                if mode == MODE_DEFAULT:
+                    mode = self._system()[CONF_DEFAULT_MODE]
+                if mode == MODE_SIMPLE:
+                    return await self.async_step_simple()
+                return await self.async_step_advanced()
+            values = room
+        system_type = self._system()[CONF_SYSTEM_HEATING_TYPE]
         default_type = system_type if system_type in PRESETS else DEFAULT_HEATING_TYPE
         return self.async_show_form(
             step_id=step_id,
-            data_schema=_zone_schema(
-                values,
-                default_type,
-                show_effective=self._subentry is not None,
-                expand=SECTION_ADVANCED in errors,
-            ),
+            data_schema=_room_schema(values, default_type),
             errors=errors,
+        )
+
+    async def async_step_simple(
+        self, user_input: dict[str, Any] | None = None
+    ) -> SubentryFlowResult:
+        zone = self._zone
+        cycle = _effective(zone, CONF_CYCLE)
+        errors: dict[str, str] = {}
+        shown = {
+            CONF_MIN_TEMP: zone[CONF_MIN_TEMP],
+            CONF_MAX_TEMP: zone[CONF_MAX_TEMP],
+            CONF_HYSTERESIS: _effective(zone, CONF_HYSTERESIS),
+            CONF_PREHEAT: _effective(zone, CONF_PREHEAT),
+            CONF_SHORTEST_ON_OFF: _effective(zone, CONF_MIN_ON),
+        }
+        if user_input is not None:
+            form = {**user_input, **(user_input.get(SECTION_FINE_TUNING) or {})}
+            shortest = form.get(CONF_SHORTEST_ON_OFF)
+            entered = {
+                CONF_MIN_TEMP: form[CONF_MIN_TEMP],
+                CONF_MAX_TEMP: form[CONF_MAX_TEMP],
+                CONF_HYSTERESIS: form.get(CONF_HYSTERESIS),
+                CONF_PREHEAT: form.get(CONF_PREHEAT),
+                CONF_MIN_ON: shortest,
+                CONF_MIN_OFF: shortest,
+            }
+            data = {**zone, **_blank_presets(zone, entered)}
+            errors = _validate_temps(data)
+            # The frontend only shows errors on top-level keys, so a problem with
+            # a field inside the Fine-tuning section is reported on the section.
+            if _effective(data, CONF_MIN_ON) >= cycle:
+                errors[SECTION_FINE_TUNING] = "min_on_too_long"
+            if not errors:
+                self._zone = data
+                return await self.async_step_schedule()
+            shown.update(_entered_values(form, shown))
+        tuning_schema = vol.Schema(
+            {
+                _optional(CONF_PREHEAT, shown): _number(*RANGES[CONF_PREHEAT]),
+                _optional(CONF_SHORTEST_ON_OFF, shown): _number(
+                    *RANGES[CONF_SHORTEST_ON_OFF]
+                ),
+            }
+        )
+        schema = vol.Schema(
+            {
+                **_temp_fields(shown),
+                _optional(CONF_HYSTERESIS, shown): _number(*RANGES[CONF_HYSTERESIS]),
+                vol.Required(SECTION_FINE_TUNING): section(
+                    tuning_schema,
+                    {"collapsed": SECTION_FINE_TUNING not in errors},
+                ),
+            }
+        )
+        return self.async_show_form(
+            step_id="simple",
+            data_schema=schema,
+            errors=errors,
+            description_placeholders={"cycle": f"{cycle:g}"},
+        )
+
+    async def async_step_advanced(
+        self, user_input: dict[str, Any] | None = None
+    ) -> SubentryFlowResult:
+        zone = self._zone
+        errors: dict[str, str] = {}
+        shown = {
+            CONF_MIN_TEMP: zone[CONF_MIN_TEMP],
+            CONF_MAX_TEMP: zone[CONF_MAX_TEMP],
+            **{key: _effective(zone, key) for key in PWM_KEYS},
+        }
+        if user_input is not None:
+            form = {**user_input, **(user_input.get(SECTION_EXPERT) or {})}
+            entered = {key: form.get(key) for key in shown}
+            data = {**zone, **_blank_presets(zone, entered)}
+            errors = _validate_temps(data)
+            if _effective(data, CONF_MIN_PULSE) * 2 >= _effective(data, CONF_CYCLE):
+                errors[CONF_MIN_PULSE] = "pulse_too_long"
+            if not errors:
+                self._zone = data
+                return await self.async_step_schedule()
+            shown.update(_entered_values(form, shown))
+        expert_schema = vol.Schema(
+            {_optional(key, shown): _number(*RANGES[key]) for key in (CONF_KP, CONF_KI)}
+        )
+        schema = vol.Schema(
+            {
+                **_temp_fields(shown),
+                **{
+                    _optional(key, shown): _number(*RANGES[key])
+                    for key in (CONF_CYCLE, CONF_MIN_PULSE, CONF_PREHEAT)
+                },
+                vol.Required(SECTION_EXPERT): section(
+                    expert_schema, {"collapsed": SECTION_EXPERT not in errors}
+                ),
+            }
+        )
+        return self.async_show_form(
+            step_id="advanced", data_schema=schema, errors=errors
         )
 
     async def async_step_schedule(
@@ -494,30 +613,6 @@ def _hydronic(zone: Mapping[str, Any]) -> bool:
     return preset is None or preset.hydronic
 
 
-def _matches(value: Any, preset: HeatingPreset | None, key: str) -> bool:
-    return preset is not None and value == getattr(preset, PRESET_FIELDS[key])
-
-
-def _flatten(
-    user_input: Mapping[str, Any], stored: Mapping[str, Any]
-) -> dict[str, Any]:
-    data = {key: value for key, value in user_input.items() if key != SECTION_ADVANCED}
-    data[CONF_NAME] = data[CONF_NAME].strip()
-    advanced = user_input.get(SECTION_ADVANCED) or {}
-    preset = PRESETS[data[CONF_HEATING_TYPE]]
-    old_preset = PRESETS.get(stored.get(CONF_HEATING_TYPE, ""))
-    for key in ADVANCED_KEYS:
-        value = advanced.get(key)
-        # A value that equals the type's default is stored blank so it keeps
-        # following the heating type. A blank field that was shown filled with
-        # the old type's default stays blank when the type changes.
-        untouched = stored.get(key) is None and _matches(value, old_preset, key)
-        if value in (None, "") or _matches(value, preset, key) or untouched:
-            value = None
-        data[key] = value
-    return data
-
-
 def _effective(data: Mapping[str, Any], key: str) -> Any:
     found = data.get(key)
     if found is not None:
@@ -525,13 +620,52 @@ def _effective(data: Mapping[str, Any], key: str) -> Any:
     return getattr(PRESETS[data[CONF_HEATING_TYPE]], PRESET_FIELDS[key])
 
 
-def _validate(
-    entry: ConfigEntry, data: Mapping[str, Any], own_id: str | None
+def _blank_presets(
+    zone: Mapping[str, Any], entered: Mapping[str, Any]
+) -> dict[str, Any]:
+    preset = PRESETS[zone[CONF_HEATING_TYPE]]
+    data = dict(entered)
+    for key, value in entered.items():
+        field = PRESET_FIELDS.get(key)
+        if field is None:
+            continue
+        # A value equal to the type's default is stored blank so it keeps
+        # following the heating type if the type changes later.
+        if value in (None, "") or value == getattr(preset, field):
+            data[key] = None
+    return data
+
+
+def _entered_values(
+    form: Mapping[str, Any], shown: Mapping[str, Any]
+) -> dict[str, Any]:
+    return {key: form[key] for key in shown if form.get(key) is not None}
+
+
+def _optional(key: str, shown: Mapping[str, Any]) -> vol.Optional:
+    return vol.Optional(key, description=_suggest(shown.get(key)))
+
+
+def _temp_fields(shown: Mapping[str, Any]) -> dict[Any, Any]:
+    return {
+        vol.Required(key, description=_suggest(shown[key])): _number(*RANGES[key])
+        for key in (CONF_MIN_TEMP, CONF_MAX_TEMP)
+    }
+
+
+def _validate_temps(data: Mapping[str, Any]) -> dict[str, str]:
+    if data[CONF_MIN_TEMP] >= data[CONF_MAX_TEMP]:
+        return {CONF_MAX_TEMP: "min_above_max"}
+    return {}
+
+
+def _validate_room(
+    entry: ConfigEntry, room: Mapping[str, Any], own_id: str | None
 ) -> dict[str, str]:
     errors: dict[str, str] = {}
-    if not data[CONF_SENSORS]:
+    if not room[CONF_SENSORS]:
         errors[CONF_SENSORS] = "no_sensors"
-    relays = set(data[CONF_RELAYS])
+    relays = set(room[CONF_RELAYS])
     pump = entry.options.get(CONF_PUMP, entry.data.get(CONF_PUMP))
     taken = {
         relay
@@ -545,85 +679,38 @@ def _validate(
         errors[CONF_RELAYS] = "relay_is_pump"
     elif relays & taken:
         errors[CONF_RELAYS] = "relay_in_use"
-    if data[CONF_MIN_TEMP] >= data[CONF_MAX_TEMP]:
-        errors[CONF_MIN_TEMP] = "min_above_max"
-    cycle = _effective(data, CONF_CYCLE)
-    # The frontend only shows errors for top-level keys, so errors about fields
-    # inside the Advanced section are reported on the section itself.
-    if _effective(data, CONF_MIN_PULSE) * 2 >= cycle:
-        errors[SECTION_ADVANCED] = "pulse_too_long"
-    elif max(_effective(data, CONF_MIN_ON), _effective(data, CONF_MIN_OFF)) >= cycle:
-        errors[SECTION_ADVANCED] = "min_on_too_long"
     return errors
 
 
-def _zone_schema(
-    values: Mapping[str, Any], default_type: str, show_effective: bool, expand: bool
-) -> vol.Schema:
-    def current(key: str, default: Any = None) -> Any:
+def _room_schema(values: Mapping[str, Any], default_type: str) -> vol.Schema:
+    def current(key: str, default: Any = vol.UNDEFINED) -> Any:
         found = values.get(key)
         return default if found is None else found
 
-    heating_type = current(CONF_HEATING_TYPE, default_type)
-    resolved = {**values, CONF_HEATING_TYPE: heating_type}
-    advanced_values = {
-        key: _effective(resolved, key) if show_effective else values.get(key)
-        for key in ADVANCED_KEYS
-    }
-    ranges = {
-        CONF_CYCLE: (5, 120, 1, "min"),
-        CONF_MIN_PULSE: (0.5, 30, 0.5, "min"),
-        CONF_PREHEAT: (0, 600, 5, "min"),
-        CONF_KP: (0, 300, 1, "%/°C"),
-        CONF_KI: (0, 100, 0.5, "%/°C/h"),
-        CONF_HYSTERESIS: (0.1, 3, 0.1, "°C"),
-        CONF_MIN_ON: (0.5, 60, 0.5, "min"),
-        CONF_MIN_OFF: (0.5, 60, 0.5, "min"),
-    }
-    advanced = vol.Schema(
-        {
-            vol.Optional(key, description=_suggest(advanced_values[key])): _number(
-                *ranges[key]
-            )
-            for key in ADVANCED_KEYS
-        }
-    )
-    customised = any(values.get(key) is not None for key in ADVANCED_KEYS)
     return vol.Schema(
         {
-            vol.Required(CONF_NAME, default=current(CONF_NAME, vol.UNDEFINED)): (
+            vol.Required(CONF_NAME, default=current(CONF_NAME)): (
                 selector.TextSelector()
             ),
             vol.Required(
-                CONF_SENSORS, default=current(CONF_SENSORS, vol.UNDEFINED)
+                CONF_SENSORS, default=current(CONF_SENSORS)
             ): selector.EntitySelector(
                 selector.EntitySelectorConfig(
                     domain="sensor", device_class="temperature", multiple=True
                 )
             ),
             vol.Required(
-                CONF_RELAYS, default=current(CONF_RELAYS, vol.UNDEFINED)
+                CONF_RELAYS, default=current(CONF_RELAYS)
             ): selector.EntitySelector(
                 selector.EntitySelectorConfig(domain="switch", multiple=True)
             ),
-            vol.Required(CONF_HEATING_TYPE, default=heating_type): _select(
-                list(PRESETS), CONF_HEATING_TYPE, dropdown=True
-            ),
+            vol.Required(
+                CONF_HEATING_TYPE, default=current(CONF_HEATING_TYPE, default_type)
+            ): _select(list(PRESETS), CONF_HEATING_TYPE, dropdown=True),
             vol.Required(
                 CONF_CONTROL_MODE,
                 default=current(CONF_CONTROL_MODE, ZONE_DEFAULTS[CONF_CONTROL_MODE]),
             ): _select([MODE_DEFAULT, MODE_SIMPLE, MODE_ADVANCED], CONF_CONTROL_MODE),
-            vol.Required(
-                CONF_MIN_TEMP,
-                default=current(CONF_MIN_TEMP, ZONE_DEFAULTS[CONF_MIN_TEMP]),
-            ): _number(0, 35, 0.5, "°C"),
-            vol.Required(
-                CONF_MAX_TEMP,
-                default=current(CONF_MAX_TEMP, ZONE_DEFAULTS[CONF_MAX_TEMP]),
-            ): _number(5, 40, 0.5, "°C"),
-            vol.Required(SECTION_ADVANCED): section(
-                advanced, {"collapsed": not (customised or expand)}
-            ),
         }
     )
 
