@@ -1265,3 +1265,74 @@ def test_climate_feature_check_matches_the_installed_base():
         native = f"native_{name}" in vars(climate.TemperatureApi)
         assert native is climate.NATIVE_TEMPERATURES
         assert (name in vars(climate.TemperatureApi)) is not native
+
+
+@pytest.mark.parametrize(
+    ("language", "expected"),
+    [
+        (
+            "en",
+            (
+                "switch.gone no longer exists in Home Assistant. It may have been "
+                "renamed or removed. Choose the relay again in the zone's settings."
+            ),
+        ),
+        (
+            "da",
+            (
+                "switch.gone findes ikke længere i Home Assistant. Det kan være "
+                "omdøbt eller fjernet. Vælg relæet igen i zonens indstillinger."
+            ),
+        ),
+    ],
+)
+async def test_problem_message_for_a_missing_relay(
+    hass, make_system, language, expected
+):
+    message = await explain(
+        hass, make_system, language, {"relay_missing": ["switch.gone"]}
+    )
+    assert message == expected
+
+
+@pytest.mark.parametrize(
+    ("language", "expected"),
+    [
+        (
+            "en",
+            (
+                "switch.a and switch.b no longer exist in Home Assistant. They may "
+                "have been renamed or removed. Choose the relays again in the "
+                "zone's settings."
+            ),
+        ),
+        (
+            "da",
+            (
+                "switch.a og switch.b findes ikke længere i Home Assistant. De kan "
+                "være omdøbt eller fjernet. Vælg relæerne igen i zonens indstillinger."
+            ),
+        ),
+    ],
+)
+async def test_problem_message_for_several_missing_relays(
+    hass, make_system, language, expected
+):
+    message = await explain(
+        hass, make_system, language, {"relay_missing": ["switch.a", "switch.b"]}
+    )
+    assert message == expected
+
+
+async def test_problem_message_uses_the_registry_name_without_a_state(
+    hass, make_system
+):
+    _, system = await setup_stue(make_system, hass)
+    entry = er.async_get(hass).async_get_or_create(
+        "switch", "test", "kontor", suggested_object_id="kontor"
+    )
+    er.async_get(hass).async_update_entity(entry.entity_id, name="Kontor")
+    await raise_problems(hass, system, {"relay": [entry.entity_id]})
+    assert problem(hass).attributes["message"] == (
+        "Kontor can't be reached in Home Assistant. Check that the device is online."
+    )

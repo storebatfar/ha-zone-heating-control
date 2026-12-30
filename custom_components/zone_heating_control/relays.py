@@ -8,6 +8,7 @@ from collections.abc import Mapping
 
 from homeassistant.const import STATE_UNAVAILABLE, STATE_UNKNOWN
 from homeassistant.core import HomeAssistant
+from homeassistant.helpers import entity_registry as er
 
 from .const import ACTUATOR_NO
 from .shelly_discovery import ShellyOutput
@@ -49,6 +50,12 @@ class Relay(ABC):
         if current is None or current.state in (STATE_UNAVAILABLE, STATE_UNKNOWN):
             return None
         return current.state
+
+    def exists(self) -> bool:
+        return (
+            self._hass.states.get(self.entity_id) is not None
+            or er.async_get(self._hass).async_get(self.entity_id) is not None
+        )
 
     async def _set_switch(self, on: bool) -> None:
         await self._hass.services.async_call(

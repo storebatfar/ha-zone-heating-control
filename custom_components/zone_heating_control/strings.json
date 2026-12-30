@@ -593,6 +593,12 @@
     "problem_relay": {
       "message": "{relays} can't be reached in Home Assistant. Check that the device is online."
     },
+    "problem_relay_missing": {
+      "message": "{relays} no longer exists in Home Assistant. It may have been renamed or removed. Choose the relay again in the zone's settings."
+    },
+    "problem_relay_missing_many": {
+      "message": "{relays} no longer exist in Home Assistant. They may have been renamed or removed. Choose the relays again in the zone's settings."
+    },
     "problem_sensor": {
       "message": "No temperature reading for {minutes} minutes. The room runs the fallback share until a reading returns."
     },

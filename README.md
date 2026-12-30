@@ -762,13 +762,15 @@ device page.
 
 `binary_sensor.<zone>_problem` is on when something is wrong. It has three attributes:
 
-- `reasons`: the technical keys of what is wrong (`sensor`, `actuator`, `relay`).
+- `reasons`: the technical keys of what is wrong (`sensor`, `actuator`, `relay`,
+  `relay_missing`).
 - `relays`: the relays involved.
 - `message`: one plain sentence for each problem, in the language of your Home Assistant,
   joined with a space. It says `No problems` (`Ingen problemer`) when all is well.
   Other languages than English and Danish get English. The sentences name the relays by
-  their friendly name, or by their entity ID if they have none. If you rename a relay, the
-  new name shows up the next time the problem changes.
+  their friendly name. A relay that no longer exists is named by its entity ID, since
+  that is all that is left of it. If you change a relay's name, the new name shows up
+  the next time the problem changes.
 
 **Status** (`sensor.<zone>_status`) shows the same sentence as its state, so you can read
 it on the zone's device page without opening any attributes. It changes whenever the
@@ -780,12 +782,15 @@ cut to 254 characters and `…`. The full text is always in its `message` attrib
 | `sensor` | No temperature reading for 10 minutes. The room runs the fallback share until a reading returns. | All the zone's temperature sensors have been unavailable for 10 minutes. The zone runs at the fallback share. During the first 10 minutes the last share is held. Nothing counts as lost while Home Assistant is still starting up. | Check that the temperature sensor is online and has battery. The problem clears by itself when a reading returns. |
 | `actuator` | The valve head on *relay* draws no power even though the relay is on. Check the wiring or the valve head. For several relays: The valve heads on *relay* and *relay* draw no power even though the relays are on. | A relay has been on for 2 minutes and its power is below 0.5 W. For normally closed valves it means open but not drawing power. For normally open valves it means it should be holding closed but is not drawing power. Skipped in test mode, and only for relays that have a power sensor. | Check the wiring to the valve head, then the valve head itself. A valve head that is not connected, or one that has failed, looks like this. |
 | `relay` | *Relay* can't be reached in Home Assistant. Check that the device is online. | A relay is unavailable in Home Assistant. The zone's other relays keep working. | Check that the relay has power and Wi-Fi, and that the device is online in Home Assistant. |
+| `relay_missing` | *switch.x* no longer exists in Home Assistant. It may have been renamed or removed. Choose the relay again in the zone's settings. For several relays: … no longer exist … Choose the relays again … | The zone points to an entity ID that Home Assistant no longer has. This happens when you change a relay's entity ID, or remove the device. The zone remembers relays by entity ID, so it does not follow a rename. The zone's other relays keep working. | Open the zone (⋮ → Reconfigure), choose the relay again under its new name, and save. |
 
 The Danish sentences say the same: `Ingen temperaturmåling i 10 minutter. Rummet kører med
 nødvarmeandelen, indtil der kommer en måling igen.`, `Ventilmotoren på <relæ> trækker
 ingen strøm, selvom relæet er tændt. Tjek ledningerne eller ventilmotoren.` (and
-`Ventilmotorerne på <relæ> og <relæ> trækker ingen strøm, selvom relæerne er tændt.`) and
-`<Relæ> kan ikke nås i Home Assistant. Tjek at enheden er online.`
+`Ventilmotorerne på <relæ> og <relæ> trækker ingen strøm, selvom relæerne er tændt.`),
+`<Relæ> kan ikke nås i Home Assistant. Tjek at enheden er online.` and `<relæ> findes
+ikke længere i Home Assistant. Det kan være omdøbt eller fjernet. Vælg relæet igen i
+zonens indstillinger.`
 
 Per system:
 

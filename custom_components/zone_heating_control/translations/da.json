@@ -593,6 +593,12 @@
     "problem_relay": {
       "message": "{relays} kan ikke nås i Home Assistant. Tjek at enheden er online."
     },
+    "problem_relay_missing": {
+      "message": "{relays} findes ikke længere i Home Assistant. Det kan være omdøbt eller fjernet. Vælg relæet igen i zonens indstillinger."
+    },
+    "problem_relay_missing_many": {
+      "message": "{relays} findes ikke længere i Home Assistant. De kan være omdøbt eller fjernet. Vælg relæerne igen i zonens indstillinger."
+    },
     "problem_sensor": {
       "message": "Ingen temperaturmåling i {minutes} minutter. Rummet kører med nødvarmeandelen, indtil der kommer en måling igen."
     },
