@@ -593,8 +593,11 @@ class ZoneController:
             self._notify()
 
     def _check_health(self, now: datetime) -> bool:
-        unavailable = [r.entity_id for r in self._relays if r.state() is None]
-        changed = self._set_problem("relay", unavailable or None)
+        down = [r for r in self._relays if r.state() is None]
+        missing = [r.entity_id for r in down if not r.exists()]
+        unreachable = [r.entity_id for r in down if r.entity_id not in missing]
+        changed = self._set_problem("relay", unreachable or None)
+        changed |= self._set_problem("relay_missing", missing or None)
         changed |= self._set_problem("actuator", self._dead_actuators(now) or None)
         return changed
 

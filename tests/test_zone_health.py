@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import pytest
+from homeassistant.helpers import entity_registry as er
 
 from custom_components.zone_heating_control.const import (
     DEAD_HEAD_AFTER,
@@ -241,3 +242,27 @@ async def test_problem_changes_notify_the_host(hass):
     await hass.async_block_till_done()
     assert zone.problems["relay"] == ["switch.r0"]
     assert host.changed == before + 1
+
+
+async def test_relay_that_no_longer_exists_is_reported_as_missing(hass):
+    hass.states.async_set("switch.r1", "off")
+    zone, _, _ = await make_zone(hass, relays=2)
+    assert zone.problems["relay_missing"] == ["switch.r0"]
+    assert "relay" not in zone.problems
+
+
+async def test_registered_relay_without_a_state_is_unreachable_not_missing(hass):
+    er.async_get(hass).async_get_or_create(
+        "switch", "test", "r0", suggested_object_id="r0"
+    )
+    zone, _, _ = await make_zone(hass)
+    assert zone.problems["relay"] == ["switch.r0"]
+    assert "relay_missing" not in zone.problems
+
+
+async def test_missing_relay_clears_when_it_comes_back(hass):
+    zone, _, _ = await make_zone(hass)
+    assert zone.problems["relay_missing"] == ["switch.r0"]
+    hass.states.async_set("switch.r0", "off")
+    await hass.async_block_till_done()
+    assert "relay_missing" not in zone.problems
